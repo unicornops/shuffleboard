@@ -94,6 +94,7 @@ Code with security in mind:
 - **Credentials:** Store only in the system Keychain via `KeychainStorage`; never log or persist app passwords in plain text. Use app password (from Login Flow or user input), not the main Nextcloud account password, for API calls.
 - **Network:** Use HTTPS for all Nextcloud URLs. Validate server URLs and certificates; avoid disabling TLS or certificate checks. Keep `URLSession` usage consistent with existing `DeckAPI` (no custom insecure configurations).
 - **Input:** Validate and sanitize user input (server URL, board/stack/card titles, descriptions) before sending to the API or displaying. Guard against injection and overly large or malformed payloads where relevant.
+- **Links:** Server-supplied links (card descriptions, and any future Markdown such as comments) are opened only with web and mail schemes (`https`, `http`, `mailto`). Check them with `LinkPolicy.allows(_:)` and show refused links as plain text (`LinkPolicy.removingDisallowedLinks(from:)`); never hand a server's URL to `NSWorkspace.open` or the default `openURL` unchecked.
 - **Secrets:** No API keys, passwords, or tokens in source code, config files, or logs. Use Keychain and environment or build-time configuration for any future secrets.
 - **Dependencies:** Prefer system frameworks and a minimal dependency set; if adding packages, choose well-maintained ones and review for known vulnerabilities.
 

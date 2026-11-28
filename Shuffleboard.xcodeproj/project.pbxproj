@@ -41,6 +41,7 @@
 		A10000000000000000000063 /* OfflineBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000063 /* OfflineBanner.swift */; };
 		A10000000000000000000066 /* BackgroundWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000066 /* BackgroundWork.swift */; };
 		A10000000000000000000031 /* DeleteConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* DeleteConfirmation.swift */; };
+		A1000000000000000000006D /* LinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000006D /* LinkPolicy.swift */; };
 		A10000000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* Assets.xcassets */; };
 		B10000000000000000000001 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* TestSupport.swift */; };
 		B10000000000000000000002 /* CardModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* CardModelTests.swift */; };
@@ -57,6 +58,7 @@
 		A10000000000000000000034 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* Markdown.swift */; };
 		A10000000000000000000035 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* MarkdownView.swift */; };
 		B10000000000000000000006 /* MarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000006 /* MarkdownTests.swift */; };
+		B10000000000000000000067 /* LinkPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000067 /* LinkPolicyTests.swift */; };
 		A10000000000000000000036 /* CardFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* CardFilter.swift */; };
 		A10000000000000000000061 /* ConnectionProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* ConnectionProblem.swift */; };
 		A10000000000000000000045 /* CardNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* CardNavigation.swift */; };
@@ -152,6 +154,7 @@
 		A20000000000000000000063 /* OfflineBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineBanner.swift; sourceTree = "<group>"; };
 		A20000000000000000000066 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
 		A20000000000000000000031 /* DeleteConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeleteConfirmation.swift; sourceTree = "<group>"; };
+		A2000000000000000000006D /* LinkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPolicy.swift; sourceTree = "<group>"; };
 		A20000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000021 /* Shuffleboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shuffleboard.entitlements; sourceTree = "<group>"; };
 		B20000000000000000000000 /* ShuffleboardTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShuffleboardTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -170,6 +173,7 @@
 		A20000000000000000000034 /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
 		B20000000000000000000006 /* MarkdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000067 /* LinkPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPolicyTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000036 /* CardFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFilter.swift; sourceTree = "<group>"; };
 		A20000000000000000000061 /* ConnectionProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProblem.swift; sourceTree = "<group>"; };
 		A20000000000000000000045 /* CardNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardNavigation.swift; sourceTree = "<group>"; };
@@ -353,6 +357,7 @@
 				A20000000000000000000063 /* OfflineBanner.swift */,
 				A20000000000000000000066 /* BackgroundWork.swift */,
 				A20000000000000000000031 /* DeleteConfirmation.swift */,
+				A2000000000000000000006D /* LinkPolicy.swift */,
 				A20000000000000000000041 /* DroppedText.swift */,
 				A20000000000000000000042 /* UITestLaunch.swift */,
 				C40000000000000000000002 /* SoftwareUpdater.swift */,
@@ -380,6 +385,7 @@
 				B20000000000000000000004 /* AppStateTests.swift */,
 				B20000000000000000000005 /* LoginFlowTests.swift */,
 				B20000000000000000000006 /* MarkdownTests.swift */,
+				B20000000000000000000067 /* LinkPolicyTests.swift */,
 				B20000000000000000000007 /* CardFilterTests.swift */,
 				B2000000000000000000000D /* CardNavigationTests.swift */,
 				B2000000000000000000000E /* CardSearchTests.swift */,
@@ -619,6 +625,7 @@
 				A10000000000000000000063 /* OfflineBanner.swift in Sources */,
 				A10000000000000000000066 /* BackgroundWork.swift in Sources */,
 				A10000000000000000000031 /* DeleteConfirmation.swift in Sources */,
+				A1000000000000000000006D /* LinkPolicy.swift in Sources */,
 				A10000000000000000000041 /* DroppedText.swift in Sources */,
 				A10000000000000000000042 /* UITestLaunch.swift in Sources */,
 				C10000000000000000000002 /* SoftwareUpdater.swift in Sources */,
@@ -639,6 +646,7 @@
 				B10000000000000000000004 /* AppStateTests.swift in Sources */,
 				B10000000000000000000005 /* LoginFlowTests.swift in Sources */,
 				B10000000000000000000006 /* MarkdownTests.swift in Sources */,
+				B10000000000000000000067 /* LinkPolicyTests.swift in Sources */,
 				B10000000000000000000007 /* CardFilterTests.swift in Sources */,
 				B1000000000000000000000D /* CardNavigationTests.swift in Sources */,
 				B1000000000000000000000E /* CardSearchTests.swift in Sources */,
