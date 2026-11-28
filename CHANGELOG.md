@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.3](https://github.com/unicornops/shuffleboard/compare/v0.27.2...v0.27.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **deps:** update Sparkle to 2.10.1 ([#230](https://github.com/unicornops/shuffleboard/issues/230)) ([3a55a67](https://github.com/unicornops/shuffleboard/commit/3a55a67edcd3ec133f7fa45b18ad45767a87e953)), closes [#209](https://github.com/unicornops/shuffleboard/issues/209)
+
 ## [0.27.2](https://github.com/unicornops/shuffleboard/compare/v0.27.1...v0.27.2) (2026-11-28)
 
 
