@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/unicornops/shuffleboard/compare/v0.27.4...v0.28.0) (2026-11-28)
+
+
+### Features
+
+* **accounts:** confirm before signing out ([#236](https://github.com/unicornops/shuffleboard/issues/236)) ([821bb5b](https://github.com/unicornops/shuffleboard/commit/821bb5b8d3de22ec8ca6577a219c440f1abfbee5))
+
 ## [0.27.4](https://github.com/unicornops/shuffleboard/compare/v0.27.3...v0.27.4) (2026-11-28)
 
 
