@@ -672,12 +672,22 @@ final class MainFlowUITests: XCTestCase {
         app.element("board: \(bobsTitle)").waitToAppear("Bob's board not shown after switching")
         XCTAssertFalse(app.element("board: \(board.title)").exists, "Alice's board still shown for Bob")
 
+        // Cancelling the confirmation leaves Bob signed in (#218).
+        accountMenu().click()
+        app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.bob))").firstMatch.waitToAppear().click()
+        confirmationButton("Cancel", "No confirmation before signing out").click()
+        XCTAssertTrue(
+            app.element("board: \(bobsTitle)").waitToAppear("Bob's board gone after cancelling the sign-out").exists
+        )
+
         // Signing out of Bob goes back to Alice; signing out of her too shows the sign-in screen.
         accountMenu().click()
         app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.bob))").firstMatch.waitToAppear().click()
+        confirmationButton("Sign Out", "No confirmation before signing out").click()
         app.element("board: \(board.title)").waitToAppear("Not back on Alice's account after signing Bob out")
         accountMenu().click()
         app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.alice))").firstMatch.waitToAppear().click()
+        confirmationButton("Sign Out", "No confirmation before signing out").click()
         app.find(.button, "Sign in with browser").waitToAppear("Sign-in screen not shown after signing out")
 
         for account in accounts {
@@ -686,6 +696,12 @@ final class MainFlowUITests: XCTestCase {
                 try await !client.isValid()
             }
         }
+    }
+
+    /// A button of the open confirmation dialog, not a same-titled menu-bar or Touch Bar item.
+    private func confirmationButton(_ title: String, _ message: String) -> XCUIElement {
+        app.windows.descendants(matching: .button).matching(textPredicate(title, in: ["label"])).firstMatch
+            .waitToAppear(message)
     }
 
     private func accountMenu() -> XCUIElement {

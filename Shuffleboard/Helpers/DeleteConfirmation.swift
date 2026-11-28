@@ -51,4 +51,15 @@ enum DeleteConfirmation {
             comment: "Confirming deleting a board; the board's title is in quotes. Recently Deleted is in the sidebar."
         )
     }
+
+    /// Signing out of an account (#218): nothing is deleted on the server, but the app forgets the account.
+    static var signOut: String {
+        String(
+            localized: """
+            Shuffleboard will forget this account and remove its saved boards from this Mac. Your boards stay on \
+            the server.
+            """,
+            comment: "Confirming signing out of an account; the account's name is in the dialog's title."
+        )
+    }
 }

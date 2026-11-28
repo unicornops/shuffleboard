@@ -476,10 +476,17 @@
     "Shown" : {},
     "Shuffleboard" : {},
     "Shuffleboard checks your boards while it's open. Due date reminders are scheduled ahead, so they arrive even after you quit. Reminders are for the account you're using." : {},
+    "Shuffleboard will forget this account and remove its saved boards from this Mac. Your boards stay on the server." : {
+      "comment" : "Confirming signing out of an account; the account's name is in the dialog's title."
+    },
+    "Sign Out" : {},
     "Sign Out of %@" : {},
     "Sign in to another account. You can switch between accounts from the account menu." : {},
     "Sign in with browser" : {},
     "Sign in with your Nextcloud server to view and manage your Deck boards." : {},
+    "Sign out of %@?" : {
+      "comment" : "Title of the confirmation for signing out of an account; %@ is the account, such as alice@cloud.example."
+    },
     "Sign-in timed out. Complete sign-in in the browser and try again." : {},
     "Signed in as %@" : {},
     "Signed out of %@: %@" : {},
