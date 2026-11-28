@@ -177,10 +177,10 @@ The scripts in `scripts/e2e/` start a throwaway server without Docker. Nextcloud
 
 ```bash
 scripts/e2e/start-server.sh   # Nextcloud (NEXTCLOUD_VERSION=latest, 35 or 35.0.1) with the newest Deck for it (or DECK_VERSION=1.19.0)
-scripts/e2e/trust-ca.sh       # trust the server's local CA (asks for your password)
+scripts/e2e/trust-ca.sh       # trust the server's local CA for TLS only (asks to confirm, then for your password)
 scripts/e2e/seed.sh           # demo boards, users alice and bob, the group "family"
 scripts/e2e/test.sh api       # or: test.sh ui, test.sh screenshots
-scripts/e2e/stop-server.sh
+scripts/e2e/stop-server.sh    # also untrusts the CA and deletes its key (or run scripts/e2e/untrust-ca.sh)
 ```
 
 Real servers differ from that one in many ways, so there's a second, **realistic** profile (`E2E_PROFILE=realistic`): nginx and php-fpm with Nextcloud's recommended config and pretty URLs, MariaDB, APCu and Redis for caching and file locking, background jobs, Nextcloud installed at `https://localhost:8443/nextcloud`, and app store apps many servers have (Talk, Calendar, Contacts, Tasks, Notes, Group folders, Forms, Polls, Collectives, two-factor TOTP). Its seed adds a board with 300 cards. It also needs `brew install nginx mariadb redis` and the PHP extensions `pdo_mysql`, `apcu` and `redis` (`start-server.sh` checks them with `check-php.sh`: without APCu, the server installs but every request fails with a 500); use a separate `E2E_DIR` for it.
@@ -189,7 +189,7 @@ When a request has a parameter in both the URL and the body, servers differ in w
 
 Cards' history comes from the Activity app (#164), which Nextcloud ships enabled; `E2E_ACTIVITY=0` turns it off, so the tests see a server without it.
 
-When you're done, remove the CA again in Keychain Access ("Caddy Local Authority" in the System keychain) and delete `build/e2e`. Without a server, the end-to-end tests skip themselves, so the normal test run above doesn't need one.
+The local CA's private key lives in `build/e2e/caddy/pki`, and while the CA is trusted anything that can read it can make certificates your Mac accepts. `trust-ca.sh` therefore limits the trust to TLS server certificates and asks before it changes anything (`--yes` skips the question), and `stop-server.sh` runs `untrust-ca.sh`, which removes the trust and the certificate from the System keychain and deletes the key. Check with `security find-certificate -c "Caddy Local Authority" /Library/Keychains/System.keychain`, which should find nothing. When you're done, delete `build/e2e`. Without a server, the end-to-end tests skip themselves, so the normal test run above doesn't need one.
 
 To sign in, the UI tests pass app passwords to the app in its launch environment. Only Debug builds read them (`UITestLaunch`) and keep them in memory, so UI tests never read or write the Keychain. Release builds always use the Keychain and the browser sign-in.
 
