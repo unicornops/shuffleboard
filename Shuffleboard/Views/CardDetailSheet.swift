@@ -781,8 +781,6 @@ private struct LabelChip: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color(hex: label.color ?? "cccccc") ?? .gray.opacity(0.3))
-        .foregroundStyle(.white)
-        .clipShape(Capsule())
+        .labelChip(hex: label.color)
     }
 }

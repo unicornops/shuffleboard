@@ -60,13 +60,18 @@ struct BoardColorPickerView: View {
             Circle()
                 .fill(Color(hex: preset.hex) ?? .gray)
                 .frame(width: 24, height: 24)
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            Color.primary.opacity(0.3),
-                            lineWidth: isSelected(preset) ? 3 : 0
-                        )
-                )
+                .overlay {
+                    // Drawn in black or white, whichever reads better on the swatch (#212).
+                    if isSelected(preset) {
+                        Circle()
+                            .strokeBorder(Color.readableText(onHex: preset.hex).opacity(0.5), lineWidth: 3)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.readableText(onHex: preset.hex))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .increasedContrastBorder(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(preset.name))

@@ -519,9 +519,7 @@ struct CardRowView: View {
                             .font(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color(hex: label.color ?? "cccccc") ?? .gray.opacity(0.3))
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
+                            .labelChip(hex: label.color)
                     }
                 }
             }
@@ -642,20 +640,13 @@ struct AvatarBadge: View {
     let user: DeckUser
     var size: CGFloat = 22
 
-    private static let palette: [Color] = [.teal, .orange, .pink, .indigo, .green, .brown, .purple, .red]
-
-    private var color: Color {
-        // A stable hash (String.hashValue changes between launches).
-        let sum = user.uid.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7FFF_FFFF }
-        return Self.palette[sum % Self.palette.count]
-    }
-
     var body: some View {
+        let color = AvatarPalette.color(forUID: user.uid)
         Text(user.initials)
             .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.readableText(on: color))
             .frame(width: size, height: size)
-            .background(color, in: Circle())
+            .background(Color(color), in: Circle())
             .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
             .help(user.displayName)
             .accessibilityLabel(user.displayName)
