@@ -75,22 +75,28 @@ show_git_trace() {
 # its binary come from GitHub), waiting 30 s, 90 s and 3 minutes, so a download error isn't mistaken for a failing test.
 mkdir -p build
 waits=(30 90 180)
+resolve_log="build/resolve-packages.log"
 for attempt in 1 2 3 4; do
     rm -f "$git_trace"
     if GIT_TRACE_CURL="$git_trace" GIT_TRACE_CURL_NO_DATA=1 GIT_TRACE_REDACT=1 \
-        xcodebuild "${project[@]}" -resolvePackageDependencies; then
+        xcodebuild "${project[@]}" -resolvePackageDependencies 2>&1 | tee "$resolve_log"; then
         # Whether git sent the workflow's credentials, without showing them.
         requests=$(grep -cE '=> Send header: (GET|POST) ' "$git_trace" 2>/dev/null || true)
         with_credentials=$(grep -ciE '=> Send header: authorization:' "$git_trace" 2>/dev/null || true)
         echo "git made ${requests:-0} HTTP requests for the Swift packages, ${with_credentials:-0} with credentials"
         break
     fi
+    # A lockfile that doesn't match the project (#209) fails the same way every time: no point trying again.
+    if grep -q 'out-of-date resolved file' "$resolve_log"; then
+        echo "error: Package.resolved doesn't match the project's package requirements: resolve the packages in Xcode and commit it" >&2
+        exit 1
+    fi
     show_git_trace
     [ "$attempt" = 4 ] && exit 1
     warn "couldn't fetch the Swift packages (try $attempt of 4), trying again in ${waits[attempt - 1]} s"
     sleep "${waits[attempt - 1]}"
 done
-rm -f "$git_trace"
+rm -f "$git_trace" "$resolve_log"
 
 result="build/$KIND.xcresult"
 log="build/$KIND.log"
