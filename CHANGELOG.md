@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/unicornops/shuffleboard/compare/v0.27.1...v0.27.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **security:** only open web and mail links from card descriptions ([#225](https://github.com/unicornops/shuffleboard/issues/225)) ([ef0b495](https://github.com/unicornops/shuffleboard/commit/ef0b49511a1e4bed8897a1a938a53b537a1f7fc3)), closes [#208](https://github.com/unicornops/shuffleboard/issues/208)
+
 ## [0.27.1](https://github.com/unicornops/shuffleboard/compare/v0.27.0...v0.27.1) (2026-11-27)
 
 
