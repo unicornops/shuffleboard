@@ -4,6 +4,10 @@ import SwiftUI
 
 /// Renders a card description's Markdown: block structure from `Markdown.blocks`, inline styles (bold, italic,
 /// code, links) from `AttributedString(markdown:)`. Checklist items are checkboxes that call `onToggleTask`.
+///
+/// Anyone the board is shared with can write a description, so links follow `LinkPolicy` (#208): a link to another
+/// scheme (`file:`, `smb:`, `shortcuts:`…) is shown as plain text, and the view's `openURL` refuses one if it gets
+/// through.
 struct MarkdownView: View {
     let text: String
     var onToggleTask: ((Int) -> Void)?
@@ -16,6 +20,9 @@ struct MarkdownView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
+        .environment(\.openURL, OpenURLAction { url in
+            LinkPolicy.allows(url) ? .systemAction : .discarded
+        })
     }
 
     @ViewBuilder
@@ -80,11 +87,12 @@ struct MarkdownView: View {
         .padding(.leading, CGFloat(indent) * 16)
     }
 
-    /// Inline Markdown (bold, italic, code, links), or the plain text if it doesn't parse.
+    /// Inline Markdown (bold, italic, code, links), or the plain text if it doesn't parse. Links `LinkPolicy` refuses
+    /// are kept as plain text.
     private static func inline(_ text: String) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if let attributed = try? AttributedString(markdown: text, options: options) {
-            return Text(attributed)
+            return Text(LinkPolicy.removingDisallowedLinks(from: attributed))
         }
         return Text(text)
     }
