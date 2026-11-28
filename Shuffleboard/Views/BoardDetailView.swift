@@ -149,6 +149,7 @@ struct BoardDetailView: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(boardColor(board))
                 .frame(width: 16, height: 16)
+                .increasedContrastBorder(RoundedRectangle(cornerRadius: 6, style: .continuous))
             Text(board.title)
                 .font(.title2.weight(.semibold))
             if board.canManage, !appState.isReadOnly {

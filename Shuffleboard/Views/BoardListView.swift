@@ -293,6 +293,7 @@ private struct BoardRowView: View {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(boardColor)
                 .frame(width: 12, height: 12)
+                .increasedContrastBorder(RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
     }
 

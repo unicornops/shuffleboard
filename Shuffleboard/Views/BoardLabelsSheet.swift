@@ -111,6 +111,7 @@ struct BoardLabelsSheet: View {
             Circle()
                 .fill(Color(hex: label.color ?? "") ?? .gray)
                 .frame(width: 12, height: 12)
+                .increasedContrastBorder(Circle())
             Text(label.title)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
