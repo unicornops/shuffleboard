@@ -54,6 +54,8 @@ struct BoardWindowRoot: View {
 struct ContentView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.openWindow) private var openWindow
+    /// The account the user asked to sign out of, while the confirmation is showing (#218).
+    @State private var pendingSignOut: Account.ID?
 
     var body: some View {
         Group {
@@ -73,6 +75,27 @@ struct ContentView: View {
             BoardDetailView()
         }
         .actionErrorBanner(appState)
+        .confirmationDialog(
+            pendingSignOut.map { String(localized: "Sign out of \($0)?") } ?? "",
+            isPresented: Binding(
+                get: { pendingSignOut != nil },
+                set: {
+                    if !$0 {
+                        pendingSignOut = nil
+                    }
+                }
+            )
+        ) {
+            Button("Sign Out", role: .destructive) {
+                pendingSignOut = nil
+                Task { await appState.signOut() }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingSignOut = nil
+            }
+        } message: {
+            Text(DeleteConfirmation.signOut)
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -117,7 +140,7 @@ private extension ContentView {
         }
         if let account = appState.activeAccount {
             Button("Sign Out of \(account.id)", systemImage: "rectangle.portrait.and.arrow.right") {
-                Task { await appState.signOut() }
+                pendingSignOut = account.id
             }
         }
     }

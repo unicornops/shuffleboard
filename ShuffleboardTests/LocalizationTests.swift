@@ -54,5 +54,10 @@ final class LocalizationTests: XCTestCase {
                 + "clears deleted items (after 5 hours by default)."
         )
         XCTAssertTrue(DeleteConfirmation.board("Home").hasPrefix("\u{201c}Home\u{201d} and all its lists and cards"))
+        XCTAssertEqual(
+            DeleteConfirmation.signOut,
+            "Shuffleboard will forget this account and remove its saved boards from this Mac. "
+                + "Your boards stay on the server."
+        )
     }
 }
