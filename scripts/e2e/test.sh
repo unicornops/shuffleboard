@@ -43,8 +43,9 @@ esac
 
 # The Swift packages go to build/SourcePackages, which the workflows cache (#203). git does the fetching
 # (-scmProvider system), not Xcode's own client, so it uses the credentials the workflow gives it in git's config.
+# The versions are the committed Package.resolved's, as they are (#209): xcodebuild fails rather than resolve others.
 project=(-project Shuffleboard.xcodeproj -scheme "$scheme" -derivedDataPath build/E2EDerivedData
-    -clonedSourcePackagesDirPath build/SourcePackages -scmProvider system)
+    -clonedSourcePackagesDirPath build/SourcePackages -scmProvider system -disableAutomaticPackageResolution)
 
 # A warning, which on GitHub Actions is also an annotation on the run, so a download that only worked on another try
 # still shows up (#203).

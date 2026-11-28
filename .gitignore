@@ -20,12 +20,20 @@ xcuserdata/
 # Swift Package Manager
 .build/
 .swiftpm/
-Package.resolved
 
 # CocoaPods
 Pods/
 *.xcworkspace
 !default.xcworkspace
+# Except the project's Swift package lockfile (#209), which pins Sparkle's revision: builds use it as it is
+# (-disableAutomaticPackageResolution). Nothing else in project.xcworkspace is tracked.
+!Shuffleboard.xcodeproj/project.xcworkspace/
+Shuffleboard.xcodeproj/project.xcworkspace/*
+!Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/
+Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/*
+!Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # macOS
 .DS_Store
