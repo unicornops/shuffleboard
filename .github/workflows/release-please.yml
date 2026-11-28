@@ -97,6 +97,11 @@ jobs:
           echo "macOS version:"
           sw_vers
 
+      # Before anything is signed: the sign_update used for the appcast below must be the Sparkle the app is built
+      # with (#209).
+      - name: Check the Sparkle versions agree
+        run: scripts/check-sparkle-version.sh
+
       - name: Install icon generation dependency
         run: brew install librsvg
 
@@ -179,6 +184,7 @@ jobs:
             -scheme ${{ env.SCHEME }} \
             -configuration Release \
             -derivedDataPath build/DerivedData \
+            -disableAutomaticPackageResolution \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             GIT_COMMIT_HASH="${{ github.sha }}" \
@@ -423,6 +429,8 @@ jobs:
           echo "zip_name=$ZIP_NAME" >> $GITHUB_OUTPUT
 
       # The appcast at releases/latest/download/appcast.xml is what installed copies check (SUFeedURL).
+      # SPARKLE_VERSION must be the version in Package.resolved and SPARKLE_SHA256 its tarball's checksum: PR
+      # validation checks both (scripts/check-sparkle-version.sh), so update them with every Sparkle update.
       - name: Generate Sparkle appcast
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}

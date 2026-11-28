@@ -105,6 +105,12 @@ jobs:
       - name: String Catalog
         run: python3 scripts/i18n/catalog.py lint
 
+      # Sparkle's version is in the project, its lockfile and the release workflow (#209): Dependabot updates the
+      # first two, and SPARKLE_VERSION and SPARKLE_SHA256 have to follow by hand. Also checks the pinned revision is
+      # the upstream tag's, and the checksum is the release tarball's, so a release can't fail at its last step.
+      - name: Sparkle versions agree
+        run: scripts/check-sparkle-version.sh --online
+
   build:
     name: Build and Test
     runs-on: macos-latest
@@ -154,17 +160,17 @@ jobs:
           done
           echo "✓ All Swift files have valid syntax"
 
-      # The Swift packages (Sparkle) and the versions they resolved to, shared with the end-to-end tests: the daily
-      # run on main saves them, so a pull request doesn't fetch them from GitHub (#203). The builds below put them in
-      # build/SourcePackages.
+      # The Swift packages (Sparkle), shared with the end-to-end tests: the daily run on main saves them, so a pull
+      # request doesn't fetch them from GitHub (#203). The builds below put them in build/SourcePackages. The versions
+      # come from the committed Package.resolved (#209), never from the cache, and every build uses them as they are
+      # (-disableAutomaticPackageResolution): a project whose package requirements don't match it fails to build.
       - name: Cache the Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
-            Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-          key: ${{ runner.os }}-swift-packages-${{ hashFiles('Shuffleboard.xcodeproj/project.pbxproj') }}
+          key: ${{ runner.os }}-swift-packages-${{ hashFiles('Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: ${{ runner.os }}-swift-packages-
 
       - name: Build (Debug)
@@ -176,6 +182,7 @@ jobs:
             -configuration Debug \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
+            -disableAutomaticPackageResolution \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             GIT_COMMIT_HASH="${{ github.sha }}" \
             BUILD_REF="${{ github.sha }}" \
@@ -192,6 +199,7 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build/TestDerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
+            -disableAutomaticPackageResolution \
             -resultBundlePath build/UnitTests.xcresult \
             CODE_SIGN_IDENTITY=- \
             CODE_SIGN_STYLE=Manual \
@@ -235,6 +243,7 @@ jobs:
             -configuration Release \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
+            -disableAutomaticPackageResolution \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             GIT_COMMIT_HASH="${{ github.sha }}" \
             BUILD_REF="${{ github.sha }}" \

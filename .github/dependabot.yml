@@ -12,3 +12,17 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+  # Sparkle (#209): Dependabot updates the project's exactVersion and Package.resolved. SPARKLE_VERSION and
+  # SPARKLE_SHA256 in release-please.yml have to be updated in the same pull request (PR validation fails until they are).
+  - package-ecosystem: "swift"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/London"
+    labels:
+      - "chore"
+    commit-message:
+      prefix: "chore"
+      include: "scope"

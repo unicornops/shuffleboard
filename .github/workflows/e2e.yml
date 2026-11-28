@@ -223,8 +223,9 @@ jobs:
           sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
           xcodebuild -version
 
-      # The Swift packages (Sparkle) and the versions they resolved to, kept between runs so most runs don't fetch
-      # anything from GitHub (#203). test.sh puts them in build/SourcePackages. Saved by the first job, if it passes.
+      # The Swift packages (Sparkle), kept between runs so most runs don't fetch anything from GitHub (#203). test.sh
+      # puts them in build/SourcePackages. Saved by the first job, if it passes. The versions come from the committed
+      # Package.resolved (#209), never from the cache.
       - name: Restore the Swift packages
         id: swift-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -232,8 +233,7 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
-            Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-          key: ${{ runner.os }}-swift-packages-${{ hashFiles('Shuffleboard.xcodeproj/project.pbxproj') }}
+          key: ${{ runner.os }}-swift-packages-${{ hashFiles('Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: ${{ runner.os }}-swift-packages-
 
       # GitHub sometimes refuses an unauthenticated clone of Sparkle with a 403 (#203). actions/checkout keeps its
@@ -267,7 +267,6 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
-            Shuffleboard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           key: ${{ steps.swift-packages.outputs.cache-primary-key }}
 
       # Also on pull requests, so a change to the UI can be looked at in the run's artifacts. In the pseudo-language,
