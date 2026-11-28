@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.4](https://github.com/unicornops/shuffleboard/compare/v0.27.3...v0.27.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* **a11y:** choose label and avatar text colour from the background ([#233](https://github.com/unicornops/shuffleboard/issues/233)) ([1bc57da](https://github.com/unicornops/shuffleboard/commit/1bc57dacd52f4d350b1f46f68998f59df1535014)), closes [#212](https://github.com/unicornops/shuffleboard/issues/212)
+
 ## [0.27.3](https://github.com/unicornops/shuffleboard/compare/v0.27.2...v0.27.3) (2026-11-28)
 
 
