@@ -14,6 +14,8 @@ struct BoardLabelsSheet: View {
     @State private var draftTitle = ""
     @State private var draftColor = LabelEditorSheet.defaultColor
     @State private var isSaving = false
+    /// Why the label in the editor couldn't be saved.
+    @State private var saveError: String?
     @State private var pendingDelete: DeckLabel?
 
     /// The live board, so the list reflects changes as soon as they're saved.
@@ -75,6 +77,7 @@ struct BoardLabelsSheet: View {
                 title: $draftTitle,
                 color: $draftColor,
                 isCreating: $isSaving,
+                error: saveError,
                 onCreate: { save(edited) },
                 onCancel: { editing = nil }
             )
@@ -138,22 +141,24 @@ struct BoardLabelsSheet: View {
     private func edit(_ label: DeckLabel?) {
         draftTitle = label?.title ?? ""
         draftColor = label?.color.flatMap { $0.isEmpty ? nil : $0 } ?? LabelEditorSheet.defaultColor
+        saveError = nil
         editing = EditedLabel(label: label)
     }
 
     private func save(_ edited: EditedLabel) {
         isSaving = true
-        Task {
-            let saved = if let label = edited.label {
-                await appState.updateLabel(label, boardId: boardId, title: draftTitle, color: draftColor)
-            } else {
-                await appState.createLabel(boardId: boardId, title: draftTitle, color: draftColor) != nil
-            }
-            await MainActor.run {
-                isSaving = false
-                if saved {
-                    editing = nil
+        saveError = nil
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                if let label = edited.label {
+                    try await appState.updateLabel(label, boardId: boardId, title: draftTitle, color: draftColor)
+                } else {
+                    _ = try await appState.createLabel(boardId: boardId, title: draftTitle, color: draftColor)
                 }
+                editing = nil
+            } catch {
+                saveError = error.localizedDescription
             }
         }
     }
@@ -180,6 +185,8 @@ struct LabelEditorSheet: View {
     @Binding var title: String
     @Binding var color: String
     @Binding var isCreating: Bool
+    /// Why the last save failed, if it did; shown above the buttons.
+    var error: String?
     var onCreate: () -> Void
     var onCancel: () -> Void
 
@@ -190,6 +197,16 @@ struct LabelEditorSheet: View {
             TextField(placeholder, text: $title)
                 .textFieldStyle(.roundedBorder)
             BoardColorPickerView(selectedHex: $color)
+            if let error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .lineLimit(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("sheet error")
+            }
             HStack {
                 Button("Cancel") {
                     onCancel()

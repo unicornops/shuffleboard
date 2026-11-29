@@ -75,17 +75,15 @@ final class ServerAppStateTests: XCTestCase {
     func testCreatingAndMovingCardsThroughAppState() async throws {
         let app = try await signedInApp()
         let title = uniqueTitle("E2E app")
-        let created = await app.createBoard(title: title, color: "31CC7C")
-        XCTAssertTrue(created, app.errorMessage ?? "")
+        try await app.createBoard(title: title, color: "31CC7C")
         let board = try XCTUnwrap(app.boards.first { $0.title == title })
         XCTAssertEqual(app.serverDeckVersion, server.deckVersion)
         XCTAssertEqual(app.supportsStartDates, server.deck(atLeast: "1.18"))
 
         app.window.selectBoard(board)
         await app.loadStacks(boardId: board.id)
-        let addedTodo = await app.createStack(boardId: board.id, title: "To do")
-        let addedDone = await app.createStack(boardId: board.id, title: "Done")
-        XCTAssertTrue(addedTodo && addedDone, app.errorMessage ?? "")
+        try await app.createStack(boardId: board.id, title: "To do")
+        try await app.createStack(boardId: board.id, title: "Done")
         XCTAssertEqual(app.window.stacks.map(\.title), ["To do", "Done"])
         let todo = app.window.stacks[0]
         let done = app.window.stacks[1]
@@ -104,13 +102,12 @@ final class ServerAppStateTests: XCTestCase {
         XCTAssertEqual(app.window.stacks.stack(holding: card.id)?.id, done.id, "Card snapped back after a refresh")
 
         let moved = try XCTUnwrap(app.window.stacks.stack(holding: card.id)?.activeCards.first { $0.id == card.id })
-        let saved = await app.updateCard(
+        try await app.updateCard(
             boardId: board.id,
             stackId: done.id,
             card: moved,
             edits: CardEdits(title: "Shipped", description: "Release notes", startDate: nil, dueDate: nil, isDone: true)
         )
-        XCTAssertTrue(saved, app.errorMessage ?? "")
         let edited = try XCTUnwrap(app.window.stacks.stack(holding: card.id)?.activeCards.first { $0.id == card.id })
         XCTAssertEqual(edited.title, "Shipped")
         XCTAssertEqual(edited.description, "Release notes")
@@ -131,8 +128,7 @@ final class ServerAppStateTests: XCTestCase {
     func testDeletingAndRestoringABoard() async throws {
         let app = try await signedInApp()
         let title = uniqueTitle("E2E restore")
-        let created = await app.createBoard(title: title, color: "31CC7C")
-        XCTAssertTrue(created, app.errorMessage ?? "")
+        try await app.createBoard(title: title, color: "31CC7C")
         let board = try XCTUnwrap(app.boards.first { $0.title == title })
 
         await app.deleteBoard(id: board.id)
@@ -145,7 +141,10 @@ final class ServerAppStateTests: XCTestCase {
         await app.window.restoreBoard(id: board.id)
 
         guard server.deck(atLeast: "1.17") else {
-            XCTAssertEqual(app.actionError, AppState.restoreUnsupportedMessage(deckVersion: server.deckVersion))
+            XCTAssertEqual(
+                app.banners.newest?.detail,
+                AppState.restoreUnsupportedMessage(deckVersion: server.deckVersion)
+            )
             XCTAssertTrue(app.deletedBoards.contains { $0.id == board.id })
             return
         }
@@ -160,14 +159,12 @@ final class ServerAppStateTests: XCTestCase {
     func testEditingABoard() async throws {
         let app = try await signedInApp()
         let title = uniqueTitle("E2E edit")
-        let created = await app.createBoard(title: title, color: "31CC7C")
-        XCTAssertTrue(created, app.errorMessage ?? "")
+        try await app.createBoard(title: title, color: "31CC7C")
         let board = try XCTUnwrap(app.boards.first { $0.title == title })
         XCTAssertTrue(board.canManage, "The owner can manage the board")
 
-        let saved = await app.updateBoard(id: board.id, title: title + " renamed", color: "9C59B6")
+        try await app.updateBoard(id: board.id, title: title + " renamed", color: "9C59B6")
 
-        XCTAssertTrue(saved, app.errorMessage ?? "")
         XCTAssertEqual(app.boards.first { $0.id == board.id }?.title, title + " renamed")
         let onServer = try await server.api(for: TestServer.alice).getBoard(id: board.id)
         XCTAssertEqual(onServer.title, title + " renamed")
@@ -176,8 +173,7 @@ final class ServerAppStateTests: XCTestCase {
 
         // An archived board stays archived when it is edited.
         await app.archiveBoard(id: board.id)
-        let renamedAgain = await app.updateBoard(id: board.id, title: title + " archived", color: "31CC7C")
-        XCTAssertTrue(renamedAgain, app.errorMessage ?? "")
+        try await app.updateBoard(id: board.id, title: title + " archived", color: "31CC7C")
         let archived = try await server.api(for: TestServer.alice).getBoard(id: board.id)
         XCTAssertTrue(archived.archived, "Editing an archived board unarchived it")
         XCTAssertEqual(app.archivedBoards.map(\.id), [board.id])
@@ -187,15 +183,13 @@ final class ServerAppStateTests: XCTestCase {
     func testRenamingAList() async throws {
         let app = try await signedInApp()
         let title = uniqueTitle("E2E rename list")
-        let created = await app.createBoard(title: title, color: "31CC7C")
-        XCTAssertTrue(created, app.errorMessage ?? "")
+        try await app.createBoard(title: title, color: "31CC7C")
         let board = try XCTUnwrap(app.boards.first { $0.title == title })
         XCTAssertTrue(board.canEdit, "The owner can edit the board")
         app.window.selectBoard(board)
         await app.loadStacks(boardId: board.id)
         for list in ["To do", "Doing", "Done"] {
-            let added = await app.createStack(boardId: board.id, title: list)
-            XCTAssertTrue(added, app.errorMessage ?? "")
+            try await app.createStack(boardId: board.id, title: list)
         }
         let doing = try XCTUnwrap(app.window.stacks.first { $0.title == "Doing" })
 
@@ -299,7 +293,7 @@ final class ServerAppStateTests: XCTestCase {
     func testSwitchingBetweenTwoAccounts() async throws {
         let app = try await signedInApp(as: TestServer.alice)
         let aliceBoard = uniqueTitle("E2E Alice's")
-        _ = await app.createBoard(title: aliceBoard, color: "31CC7C")
+        try await app.createBoard(title: aliceBoard, color: "31CC7C")
         let aliceBoardId = try XCTUnwrap(app.boards.first { $0.title == aliceBoard }?.id)
 
         try await app.finishSignIn(server.credentials(for: TestServer.bob))

@@ -25,6 +25,8 @@ struct CardDetailSheet: View {
     @State private var newLabelTitle = ""
     @State private var newLabelColor = "31CC7C"
     @State private var isCreatingLabel = false
+    /// Why the label in the New Label sheet couldn't be created.
+    @State private var createLabelError: String?
     /// nil until loaded; then the card's attachments, including deleted ones Deck can still restore.
     @State private var attachments: [Attachment]?
     @State private var pendingAttachmentDelete: Attachment?
@@ -83,15 +85,27 @@ struct CardDetailSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button(isReadOnly ? "Close" : "Cancel") {
-                    dismiss()
-                    onDismiss()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Button(isReadOnly ? "Close" : "Cancel") {
+                        dismiss()
+                        onDismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    if !isReadOnly {
+                        saveButton
+                    }
                 }
-                .keyboardShortcut(.cancelAction)
-                Spacer()
-                if !isReadOnly {
-                    saveButton
+                // Beside Save, above the form, so it can't be scrolled out of sight (#214).
+                if let saveError {
+                    Label(saveError, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("card save error")
                 }
             }
             .padding()
@@ -193,12 +207,6 @@ struct CardDetailSheet: View {
 
     @ViewBuilder
     private var formSections: some View {
-        if let saveError {
-            Section {
-                Label("Could not save card: \(saveError)", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
-            }
-        }
         Section("Title") {
             TextField("Title", text: $title)
                 .accessibilityIdentifier("card title")
@@ -533,14 +541,29 @@ extension CardDetailSheet {
         }
     }
 
+    /// Uploads the chosen files one after another. Anything that isn't uploaded is reported by name (#214): a
+    /// failed upload by `AppState.uploadAttachment`, files macOS won't let the app read and folders here.
     private func handleFileImport(result: Result<[URL], Error>) {
-        guard case let .success(urls) = result else { return }
+        let urls: [URL]
+        switch result {
+        case let .success(chosen):
+            urls = chosen
+
+        case let .failure(error):
+            appState.reportFilesNotChosen(error)
+            return
+        }
         let fileURLs = urls.filter { !$0.hasDirectoryPath }
+        appState.reportSkippedFolders(urls.filter(\.hasDirectoryPath).map(\.lastPathComponent))
         guard !fileURLs.isEmpty else { return }
-        Task {
-            await MainActor.run { isUploadingAttachment = true }
+        Task { @MainActor in
+            isUploadingAttachment = true
+            var unreadable: [String] = []
             for url in fileURLs {
-                guard url.startAccessingSecurityScopedResource() else { continue }
+                guard url.startAccessingSecurityScopedResource() else {
+                    unreadable.append(url.lastPathComponent)
+                    continue
+                }
                 defer { url.stopAccessingSecurityScopedResource() }
                 if await appState.uploadAttachment(
                     boardId: boardId,
@@ -551,7 +574,8 @@ extension CardDetailSheet {
                     await loadAttachments()
                 }
             }
-            await MainActor.run { isUploadingAttachment = false }
+            appState.reportUnreadableFiles(unreadable)
+            isUploadingAttachment = false
         }
     }
 
@@ -563,19 +587,14 @@ extension CardDetailSheet {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task {
-                let success = await appState.downloadAttachment(
+                // A failure goes to the banner, with the attachment's name.
+                _ = await appState.downloadAttachment(
                     boardId: boardId,
                     stackId: card.stackId,
                     cardId: card.id,
                     attachment: attachment,
                     saveURL: url
                 )
-                if !success {
-                    await MainActor.run {
-                        let fallback = String(localized: "Could not download attachment")
-                        appState.actionError = appState.actionError ?? fallback
-                    }
-                }
             }
         }
     }
@@ -626,6 +645,7 @@ extension CardDetailSheet {
                 Button {
                     newLabelTitle = ""
                     newLabelColor = "31CC7C"
+                    createLabelError = nil
                     showCreateLabel = true
                 } label: {
                     Label("New Label\u{2026}", systemImage: "plus.circle")
@@ -644,27 +664,31 @@ extension CardDetailSheet {
             title: $newLabelTitle,
             color: $newLabelColor,
             isCreating: $isCreatingLabel,
+            error: createLabelError,
             onCreate: {
                 isCreatingLabel = true
-                Task {
-                    if let labelId = await appState.createLabel(
-                        boardId: boardId,
-                        title: newLabelTitle,
-                        color: newLabelColor
-                    ) {
+                createLabelError = nil
+                Task { @MainActor in
+                    defer { isCreatingLabel = false }
+                    do {
+                        let labelId = try await appState.createLabel(
+                            boardId: boardId,
+                            title: newLabelTitle,
+                            color: newLabelColor
+                        )
+                        // If this fails the label still exists, so the sheet closes and the banner says why.
                         await appState.assignLabel(
                             boardId: boardId,
                             stackId: card.stackId,
                             cardId: card.id,
                             labelId: labelId
                         )
-                        await MainActor.run {
-                            showCreateLabel = false
-                            newLabelTitle = ""
-                            newLabelColor = "31CC7C"
-                        }
+                        showCreateLabel = false
+                        newLabelTitle = ""
+                        newLabelColor = "31CC7C"
+                    } catch {
+                        createLabelError = error.localizedDescription
                     }
-                    await MainActor.run { isCreatingLabel = false }
                 }
             },
             onCancel: { showCreateLabel = false }
@@ -674,22 +698,20 @@ extension CardDetailSheet {
     private func save() {
         isSaving = true
         saveError = nil
-        Task {
-            // Start from the latest copy of the card so changes made since the sheet opened are kept.
-            let saved = await appState.updateCard(
-                boardId: boardId,
-                stackId: card.stackId,
-                card: currentCard ?? card,
-                edits: edits
-            )
-            await MainActor.run {
-                isSaving = false
-                if saved {
-                    dismiss()
-                    onDismiss()
-                } else {
-                    saveError = appState.errorMessage ?? String(localized: "Unknown error")
-                }
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                // Start from the latest copy of the card so changes made since the sheet opened are kept.
+                try await appState.updateCard(
+                    boardId: boardId,
+                    stackId: card.stackId,
+                    card: currentCard ?? card,
+                    edits: edits
+                )
+                dismiss()
+                onDismiss()
+            } catch {
+                saveError = error.localizedDescription
             }
         }
     }

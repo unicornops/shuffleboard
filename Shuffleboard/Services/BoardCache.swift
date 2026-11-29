@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let cacheLogger = Logger(subsystem: "ie.unicornops.shuffleboard", category: "BoardCache")
 
 // MARK: - BoardCacheSnapshot
 
@@ -83,6 +86,10 @@ final class FileBoardCacheStore: BoardCacheStore {
             try? url.setResourceValues(values)
         } catch {
             // Not worth bothering the user about: the copy is only a convenience, and the next save tries again.
+            // Logged so a full disk or a folder that can't be written can be diagnosed (#214): the kind of error
+            // only, never the boards or the file's name, which is made from the account.
+            let error = error as NSError
+            cacheLogger.error("Saving the boards copy failed: \(error.domain, privacy: .public) \(error.code)")
         }
     }
 

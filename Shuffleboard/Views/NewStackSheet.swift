@@ -7,6 +7,7 @@ struct NewStackSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var isSaving = false
+    @State private var saveError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -24,7 +25,8 @@ struct NewStackSheet: View {
 
             CreateSheetFooter(
                 isDisabled: title.trimmingCharacters(in: .whitespaces).isEmpty,
-                isSaving: $isSaving
+                isSaving: $isSaving,
+                error: saveError
             ) {
                 save()
             } onCancel: {
@@ -34,24 +36,21 @@ struct NewStackSheet: View {
         }
         .padding(24)
         .frame(width: 320)
-        .onAppear {
-            appState.errorMessage = nil
-        }
     }
 
     private func save() {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         isSaving = true
-        appState.errorMessage = nil
-        Task {
-            let success = await appState.createStack(boardId: boardId, title: t)
-            await MainActor.run {
-                isSaving = false
-                if success {
-                    dismiss()
-                    onDismiss()
-                }
+        saveError = nil
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                try await appState.createStack(boardId: boardId, title: t)
+                dismiss()
+                onDismiss()
+            } catch {
+                saveError = error.localizedDescription
             }
         }
     }

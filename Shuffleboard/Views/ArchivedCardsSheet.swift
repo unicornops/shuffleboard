@@ -8,12 +8,7 @@ struct ArchivedCardsSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
-    @State private var stacks: [Stack]?
-    @State private var unarchiving: Set<Int> = []
-
-    private var stacksWithArchivedCards: [Stack] {
-        (stacks ?? []).filter { !$0.archivedCards.isEmpty }
-    }
+    @StateObject private var model = ArchivedCardsModel()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,16 +28,38 @@ struct ArchivedCardsSheet: View {
         .frame(width: 440, height: 480)
         .actionErrorBanner(appState)
         .task {
-            stacks = await appState.archivedStacks(boardId: board.id)
+            await model.load(boardId: board.id, from: appState)
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if stacks == nil {
+        switch model.state {
+        case .loading:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if stacksWithArchivedCards.isEmpty {
+
+        case let .failed(reason):
+            ContentUnavailableView {
+                Label("Could Not Load Archived Cards", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(reason)
+            } actions: {
+                Button("Try Again") {
+                    Task { await model.load(boardId: board.id, from: appState) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("archived cards error")
+
+        case .loaded:
+            loadedContent
+        }
+    }
+
+    @ViewBuilder
+    private var loadedContent: some View {
+        if model.stacksWithArchivedCards.isEmpty {
             ContentUnavailableView(
                 "No Archived Cards",
                 systemImage: "archivebox",
@@ -50,7 +67,7 @@ struct ArchivedCardsSheet: View {
             )
         } else {
             List {
-                ForEach(stacksWithArchivedCards) { stack in
+                ForEach(model.stacksWithArchivedCards) { stack in
                     Section(stack.title) {
                         ForEach(stack.archivedCards) { card in
                             row(card)
@@ -73,22 +90,10 @@ struct ArchivedCardsSheet: View {
             }
             Spacer()
             Button("Unarchive") {
-                Task { await unarchive(card) }
+                Task { await model.unarchive(card, boardId: board.id, from: appState) }
             }
-            .disabled(unarchiving.contains(card.id))
+            .disabled(model.unarchiving.contains(card.id))
             .accessibilityLabel("Unarchive \(card.title)")
-        }
-    }
-
-    private func unarchive(_ card: Card) async {
-        unarchiving.insert(card.id)
-        defer { unarchiving.remove(card.id) }
-        guard await appState.unarchiveCard(card, boardId: board.id), let current = stacks else { return }
-        // Drop it from this sheet; the board's lists were reloaded with the card back in place.
-        stacks = current.map { stack in
-            var stack = stack
-            stack.cards = stack.cards?.filter { $0.id != card.id }
-            return stack
         }
     }
 }

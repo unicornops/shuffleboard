@@ -516,6 +516,7 @@ final class MainFlowUITests: XCTestCase {
         app.typeKey("r", modifierFlags: .command)
         app.element("offline banner").waitToAppear("No offline banner once the server went away")
         XCTAssertEqual(app.windows.firstMatch.frame, windowFrame, "The window changed size when the banner appeared")
+        XCTAssertFalse(app.element("error banner").exists, "A failure banner as well as the offline banner (#214)")
         XCTAssertTrue(app.card("Still here offline").exists, "The board is no longer shown")
         XCTAssertFalse(app.find(.button, "Add Card").exists, "Cards can still be added")
         XCTAssertFalse(app.find(.button, "New List").isEnabled, "Lists can still be added")
@@ -538,6 +539,28 @@ final class MainFlowUITests: XCTestCase {
             "The offline banner stayed once the server was back"
         )
         app.find(.button, "Add Card").waitToAppear("Editing didn't come back with the server")
+    }
+
+    // MARK: - Errors (#214)
+
+    func testFailuresAreShownInABannerAndBesideSave() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        _ = try await alice.createCard(board: board.id, stack: stack, "Doomed")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+        app.card("Doomed").waitToAppear()
+        XCTAssertFalse(app.element("error banner").exists, "A failure banner with nothing wrong")
+
+        // The board is deleted elsewhere, behind the app's back: the card's sheet can't load what it shows, which
+        // has no place of its own to say so, and saving the card fails, which does.
+        await alice.deleteBoard(board.id)
+        app.card("Doomed").click()
+        app.find(.textField, "card title").waitToAppear("The card did not open")
+        app.element("error banner").waitToAppear("No banner for what the card's sheet couldn't load")
+        app.find(.button, "Save").click()
+        app.element("card save error").waitToAppear("No error beside Save for the card that couldn't be saved")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't saved")
     }
 
     // MARK: - Labels
