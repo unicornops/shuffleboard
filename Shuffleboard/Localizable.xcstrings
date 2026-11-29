@@ -141,7 +141,9 @@
     "A card's title can be at most 255 characters long." : {},
     "A day before a card is due, and when it's due, for the cards Deck notifies you about." : {},
     "A folder can't be attached to a card. Compress it first, then attach the archive." : {},
+    "A secure connection to %@ couldn't be made. Shuffleboard only connects over HTTPS, so check that the server accepts HTTPS at this address." : {},
     "A secure connection to the server couldn't be made. Its certificate may have expired or may not be trusted by this Mac." : {},
+    "A server address can't contain spaces." : {},
     "About Shuffleboard" : {},
     "Account" : {},
     "Account Menu" : {},
@@ -217,7 +219,9 @@
     "Commit" : {},
     "Containing" : {},
     "Copy Build Info" : {},
+    "Copy Link" : {},
     "Copy cards" : {},
+    "Copy the sign-in page's address, to open it in another browser" : {},
     "Copying… %lld of %lld" : {},
     "Could Not Load Archived Cards" : {},
     "Could Not Load Lists" : {},
@@ -274,6 +278,7 @@
     "Couldn't move the list." : {},
     "Couldn't open the files you chose." : {},
     "Couldn't post the comment." : {},
+    "Couldn't reach %@. Check the address and your connection." : {},
     "Couldn't refresh your boards." : {},
     "Couldn't remove the attachment." : {},
     "Couldn't remove the label from the card." : {},
@@ -396,13 +401,10 @@
     "Find Cards" : {},
     "Find cards containing ${text}" : {},
     "Finds the cards on your boards that match. Leaves out archived cards, and done cards unless you include them." : {},
-    "Finish signing in in your browser, then come back here." : {},
+    "Finish signing in to %@ in your browser, then come back here." : {},
     "General" : {},
     "Green" : {},
     "Group" : {},
-    "HTTP %lld" : {
-      "comment" : "An HTTP status code, e.g. HTTP 500"
-    },
     "Has a due date" : {},
     "Has a start date" : {},
     "Hidden" : {},
@@ -410,7 +412,6 @@
     "Hide recently deleted boards" : {},
     "Hide the card from the board; restore it from Archived Cards" : {},
     "Include Done Cards" : {},
-    "Invalid response" : {},
     "It no longer exists on the server. Refresh to see what's there now." : {},
     "It was changed somewhere else in the meantime. Refresh, then try again." : {},
     "It's larger than the server accepts." : {},
@@ -419,6 +420,7 @@
     "Keychain save failed: %d" : {},
     "Label name" : {},
     "Labels" : {},
+    "Leave your user name and password out of the address. You sign in in the browser." : {},
     "List" : {},
     "List Actions" : {},
     "List name" : {},
@@ -456,6 +458,7 @@
     "No Archived Cards" : {},
     "No Due Date" : {},
     "No Labels" : {},
+    "No Nextcloud server was found at this address. If yours is in a sub-folder, include it, for example %@/nextcloud." : {},
     "No activity yet" : {},
     "No attachments" : {},
     "No boards" : {},
@@ -471,6 +474,7 @@
     "Open Board" : {},
     "Open Card" : {},
     "Open in New Window" : {},
+    "Open the Sign-In Page Again" : {},
     "Opens a board in Shuffleboard." : {},
     "Opens a card in Shuffleboard." : {},
     "Opens card details" : {},
@@ -564,6 +568,9 @@
     "Shown" : {},
     "Shuffleboard" : {},
     "Shuffleboard checks your boards while it's open. Due date reminders are scheduled ahead, so they arrive even after you quit. Reminders are for the account you're using." : {},
+    "Shuffleboard connects over HTTPS. Use an address that starts with https://, or just the server's name." : {},
+    "Shuffleboard needs HTTPS, but the server didn't answer at %@. Check that it accepts HTTPS connections, or ask its administrator to turn HTTPS on." : {},
+    "Shuffleboard only connects over HTTPS, so it will use https://%@." : {},
     "Shuffleboard will forget this account and remove its saved boards from this Mac. Your boards stay on the server." : {
       "comment" : "Confirming signing out of an account; the account's name is in the dialog's title."
     },
@@ -587,20 +594,35 @@
     "Stop Sharing with %@" : {},
     "Stop sharing?" : {},
     "Team" : {},
+    "That isn't a valid server name. Check the address, for example cloud.example.com." : {},
     "That list isn't on the board you chose. Choose one of the board's lists." : {},
     "The account used last" : {},
     "The board %@ has no lists to add a card to." : {},
     "The card's activity can't be shown until the server can be reached." : {},
+    "The certificate of %@ has expired or isn't valid yet. Check that this Mac's date and time are right; if they are, the server's administrator needs to renew the certificate." : {},
     "The comment will be permanently deleted." : {},
     "The list to add the card to. Without one, it goes in the board's first list." : {},
+    "The port after the colon isn't a valid number. Use one between 1 and 65535." : {},
+    "The server (version %@) didn't offer the browser sign-in that Shuffleboard uses (Login Flow v2). It may be too old, or a proxy in front of it may be blocking the sign-in." : {
+      "comment" : "The server's version number, e.g. 31.0.4."
+    },
+    "The server at this address hasn't been set up yet. Finish setting it up in a browser, then try again." : {},
     "The server can't be reached, so this card can't be changed until it can." : {},
     "The server can't be reached. Check your connection and the server's address." : {},
     "The server couldn't do that: %@" : {},
+    "The server didn't allow the sign-in (%lld). Try signing in again." : {
+      "comment" : "The number is the HTTP status, for bug reports."
+    },
+    "The server didn't allow the sign-in. It said: “%@”" : {
+      "comment" : "The server's own explanation, often in English, is in quotes."
+    },
+    "The server didn't offer the browser sign-in that Shuffleboard uses (Login Flow v2). It may be too old, or a proxy in front of it may be blocking the sign-in." : {},
     "The server had a problem (%lld). Try again in a moment." : {
       "comment" : "The number is the HTTP status, for bug reports."
     },
     "The server has run out of storage space. Free some space or ask its administrator." : {},
     "The server is getting too many requests. Wait a moment, then try again." : {},
+    "The server is in maintenance mode. Try again later." : {},
     "The server isn't available at the moment (%lld). It may be down for maintenance." : {
       "comment" : "The number is the HTTP status, for bug reports."
     },
@@ -621,8 +643,10 @@
     "The server sent a reply the app didn't expect. Try again in a moment." : {},
     "The server took too long to answer. Try again in a moment." : {},
     "The server's address isn't valid. Sign out and sign in again with the right address." : {},
+    "The server's answer to the sign-in wasn't what Shuffleboard expected. Check that the address is your Nextcloud server, then try again." : {},
     "The start date is after the due date." : {},
     "They will lose access to this board." : {},
+    "This Mac doesn't trust the certificate of %@. Shuffleboard only connects over trusted HTTPS. If the server's certificate comes from your own certificate authority, add that authority in Keychain Access and set it to Always Trust, then try again." : {},
     "This Mac isn't connected to the internet." : {},
     "This board's lists haven't been saved on this Mac yet, so they can't be shown until the server can be reached." : {},
     "This card will be deleted. You can restore it from Deck in your browser for a limited time." : {
