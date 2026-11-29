@@ -24,7 +24,7 @@ struct CardCommentsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if hasOlder {
-                Button("Show older comments") {
+                Button("Show Older Comments") {
                     Task { await loadPage(offset: comments.count) }
                 }
                 .buttonStyle(.link)
@@ -115,7 +115,7 @@ struct CardCommentsView: View {
                 editDraft = comment.message
                 editingId = comment.id
             }
-            Button("Delete", role: .destructive) {
+            Button("Delete\u{2026}", role: .destructive) {
                 pendingDelete = comment
             }
         } label: {
@@ -124,7 +124,7 @@ struct CardCommentsView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("Comment actions")
+        .accessibilityLabel("Comment Actions")
     }
 
     private func editor(for comment: CardComment) -> some View {

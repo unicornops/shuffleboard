@@ -21,7 +21,7 @@ struct BoardSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(board == nil ? "New board" : "Edit board")
+            Text(board == nil ? "New Board" : "Edit Board")
                 .font(.headline)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -99,7 +99,7 @@ struct DuplicateBoardSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Duplicate board")
+            Text("Duplicate Board")
                 .font(.headline)
 
             VStack(alignment: .leading, spacing: 6) {

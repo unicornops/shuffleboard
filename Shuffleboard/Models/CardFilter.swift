@@ -17,10 +17,10 @@ struct CardFilter: Equatable, Sendable {
 
         var title: String {
             switch self {
-            case .any: String(localized: "Any due date")
+            case .any: String(localized: "Any Due Date")
             case .overdue: String(localized: "Overdue")
-            case .dueSoon: String(localized: "Due in the next 7 days")
-            case .noDueDate: String(localized: "No due date")
+            case .dueSoon: String(localized: "Due in the Next 7 Days")
+            case .noDueDate: String(localized: "No Due Date")
             }
         }
     }

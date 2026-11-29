@@ -29,8 +29,8 @@ struct BoardListView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .help("Refresh boards")
-                    .accessibilityLabel("Refresh boards")
+                    .help("Reload your boards from the server")
+                    .accessibilityLabel("Refresh Boards")
                     .disabled(appState.isLoading)
                 }
             }
@@ -43,15 +43,16 @@ struct BoardListView: View {
                     Button {
                         window.showingNewBoard = true
                     } label: {
-                        Label("New Board", systemImage: "plus")
+                        Label("New Board\u{2026}", systemImage: "plus")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
-                    .help("New board")
-                    .accessibilityLabel("New board")
+                    .help("Create a new board")
+                    // The title without its ellipsis, which VoiceOver would read out.
+                    .accessibilityLabel("New Board")
                     .disabled(appState.isReadOnly)
                 }
                 .background(.background)
@@ -160,7 +161,7 @@ struct BoardListView: View {
                                 Task { await appState.archiveBoard(id: board.id) }
                             }
                             Divider()
-                            Button("Delete", role: .destructive) {
+                            Button("Delete\u{2026}", role: .destructive) {
                                 pendingBoardDelete = board.id
                             }
                         }
@@ -192,7 +193,7 @@ struct BoardListView: View {
                                 Task { await appState.unarchiveBoard(id: board.id) }
                             }
                             Divider()
-                            Button("Delete", role: .destructive) {
+                            Button("Delete\u{2026}", role: .destructive) {
                                 pendingBoardDelete = board.id
                             }
                         }

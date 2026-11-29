@@ -39,7 +39,7 @@ struct BoardColorPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Color")
+            Text("Colour")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 

@@ -12,7 +12,7 @@ struct CardSearchField: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search All Boards", text: $window.cardSearchText)
+            TextField("Search all cards", text: $window.cardSearchText)
                 .textFieldStyle(.plain)
                 .focused($isFocused)
                 .accessibilityIdentifier("Search all boards")
@@ -29,7 +29,7 @@ struct CardSearchField: View {
                 }
                 .buttonStyle(.plain)
                 .help("Clear the search")
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel("Clear Search")
             }
         }
         .padding(.horizontal, 8)

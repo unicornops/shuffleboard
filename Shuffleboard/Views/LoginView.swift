@@ -69,7 +69,7 @@ struct LoginView: View {
                                 .controlSize(.small)
                                 .scaleEffect(0.9)
                         } else {
-                            SwiftUI.Label("Sign in with browser", systemImage: "safari")
+                            SwiftUI.Label("Sign In with Browser", systemImage: "safari")
                         }
                     }
                     .frame(width: 320, height: 36)

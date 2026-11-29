@@ -4,16 +4,16 @@ import Foundation
 
 /// Wording for delete confirmations, each a whole sentence so it can be translated (#162).
 ///
-/// Deck soft-deletes boards, lists and cards: they can be restored until the server's cleanup job removes them,
-/// after its trash retention (`trashRetentionHours`, 5 hours by default). Boards can be restored from "Recently
-/// Deleted" in the sidebar; lists and cards from Deck in the browser.
+/// Deck soft-deletes boards, lists and cards: they can be restored until the server's cleanup job removes them. How
+/// long that is depends on the server (Deck's background job, and how often the server runs background jobs), and
+/// neither the capabilities nor the documented API say, so the wording doesn't give a time (#222). Boards can be
+/// restored from "Recently Deleted" in the sidebar; lists and cards from Deck in the browser.
 enum DeleteConfirmation {
     /// Deleting the card titled `title`.
     static func card(_ title: String) -> String {
         String(
             localized: """
-            “\(title)” will be deleted. You can restore it from Deck in your browser until the server clears \
-            deleted items (after 5 hours by default).
+            “\(title)” will be deleted. You can restore it from Deck in your browser for a limited time.
             """,
             comment: "Confirming deleting a card; the card's title is in quotes."
         )
@@ -23,8 +23,7 @@ enum DeleteConfirmation {
     static var thisCard: String {
         String(
             localized: """
-            This card will be deleted. You can restore it from Deck in your browser until the server clears \
-            deleted items (after 5 hours by default).
+            This card will be deleted. You can restore it from Deck in your browser for a limited time.
             """,
             comment: "Confirming deleting the card that is open."
         )
@@ -34,8 +33,8 @@ enum DeleteConfirmation {
     static func list(_ title: String) -> String {
         String(
             localized: """
-            “\(title)” and all its cards will be deleted. You can restore it from Deck in your browser until the \
-            server clears deleted items (after 5 hours by default).
+            “\(title)” and all its cards will be deleted. You can restore it from Deck in your browser for a \
+            limited time.
             """,
             comment: "Confirming deleting a list; the list's title is in quotes."
         )
@@ -46,7 +45,7 @@ enum DeleteConfirmation {
         String(
             localized: """
             “\(title)” and all its lists and cards will be deleted. You can restore it from Recently Deleted in the \
-            sidebar until the server clears deleted items (after 5 hours by default).
+            sidebar for a limited time.
             """,
             comment: "Confirming deleting a board; the board's title is in quotes. Recently Deleted is in the sidebar."
         )

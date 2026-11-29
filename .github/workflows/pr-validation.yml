@@ -103,7 +103,9 @@ jobs:
         run: python3 scripts/i18n/hardcoded-strings.py
 
       - name: String Catalog
-        run: python3 scripts/i18n/catalog.py lint
+        run: |
+          python3 scripts/i18n/catalog.py selftest
+          python3 scripts/i18n/catalog.py lint
 
       # Sparkle's version is in the project, its lockfile and the release workflow (#209): Dependabot updates the
       # first two, and SPARKLE_VERSION and SPARKLE_SHA256 have to follow by hand. Also checks the pinned revision is

@@ -131,13 +131,13 @@ struct StackColumnView: View {
                     Button {
                         startRenaming()
                     } label: {
-                        Label("Rename list", systemImage: "pencil")
+                        Label("Rename List", systemImage: "pencil")
                     }
                 }
                 Button(role: .destructive) {
                     pendingDelete = true
                 } label: {
-                    Label("Delete list", systemImage: "trash")
+                    Label("Delete List\u{2026}", systemImage: "trash")
                 }
                 .help("Delete this list and its cards")
             } label: {
@@ -148,7 +148,7 @@ struct StackColumnView: View {
             .menuStyle(.borderlessButton)
             .disabled(isReadOnly)
             .fixedSize()
-            .accessibilityLabel("List actions")
+            .accessibilityLabel("List Actions")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -301,13 +301,13 @@ struct StackColumnView: View {
                 Button {
                     isAddingCard = true
                 } label: {
-                    SwiftUI.Label("Add card", systemImage: "plus")
+                    SwiftUI.Label("Add Card", systemImage: "plus")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .padding(10)
-                .accessibilityLabel("Add card")
+                .accessibilityLabel("Add Card")
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
@@ -565,7 +565,7 @@ struct CardRowView: View {
                 }
             }
             if let onDelete {
-                Button("Delete card", role: .destructive) {
+                Button("Delete Card\u{2026}", role: .destructive) {
                     onDelete()
                 }
             }

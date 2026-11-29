@@ -28,7 +28,7 @@ struct ErrorBanner: View {
             }
             .buttonStyle(.plain)
             .help("Dismiss")
-            .accessibilityLabel("Dismiss error")
+            .accessibilityLabel("Dismiss Error")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
