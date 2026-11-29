@@ -111,7 +111,7 @@ struct ContentView: View {
                     Image(systemName: "person.circle")
                 }
                 .help(accountHelp)
-                .accessibilityLabel("Account menu")
+                .accessibilityLabel("Account Menu")
             }
         }
     }
@@ -139,7 +139,7 @@ private extension ContentView {
             appState.addAccount()
         }
         if let account = appState.activeAccount {
-            Button("Sign Out of \(account.id)", systemImage: "rectangle.portrait.and.arrow.right") {
+            Button("Sign Out of \(account.id)\u{2026}", systemImage: "rectangle.portrait.and.arrow.right") {
                 pendingSignOut = account.id
             }
         }

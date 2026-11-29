@@ -62,7 +62,7 @@ struct BoardDetailView: View {
         }
         // i18n-ignore: the name of the Nextcloud app
         .navigationTitle(window.selectedBoard?.title ?? "Deck")
-        .searchable(text: $window.cardFilter.text, placement: .toolbar, prompt: "Filter cards")
+        .searchable(text: $window.cardFilter.text, placement: .toolbar, prompt: "Filter this board's cards")
         .searchFocusedIfAvailable($isFilterFocused)
         .onChange(of: window.filterFocusRequest) {
             isFilterFocused = true
@@ -159,8 +159,8 @@ struct BoardDetailView: View {
                     Image(systemName: "pencil")
                 }
                 .buttonStyle(.borderless)
-                .help("Rename this board or change its color")
-                .accessibilityLabel("Edit board")
+                .help("Rename this board or change its colour")
+                .accessibilityLabel("Edit Board")
             }
             Spacer()
             // Left of the buttons, and always taking its space, so they don't shift when a refresh starts or ends.
@@ -193,24 +193,25 @@ struct BoardDetailView: View {
             } label: {
                 Image(systemName: "archivebox")
             }
-            .help("Archived cards")
-            .accessibilityLabel("Archived cards")
+            .help("Show this board's archived cards")
+            .accessibilityLabel("Archived Cards")
             .disabled(appState.isReadOnly)
             Button {
                 Task { await appState.loadStacks(boardId: board.id) }
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
-            .help("Refresh lists")
-            .accessibilityLabel("Refresh lists")
+            .help("Reload this board's lists from the server")
+            .accessibilityLabel("Refresh Lists")
             .disabled(window.isLoadingStacks)
             Button {
                 window.showingNewStack = true
             } label: {
-                SwiftUI.Label("Add list", systemImage: "plus.rectangle.on.rectangle")
+                SwiftUI.Label("New List\u{2026}", systemImage: "plus.rectangle.on.rectangle")
             }
             .help("Add a new list to this board")
-            .accessibilityLabel("Add list")
+            // The title without its ellipsis, which VoiceOver would read out.
+            .accessibilityLabel("New List")
             .disabled(appState.isReadOnly)
         }
         .padding(.horizontal, 20)
@@ -227,7 +228,7 @@ struct BoardDetailView: View {
                 }
             }
             .pickerStyle(.inline)
-            Toggle("Hide done cards", isOn: $window.cardFilter.hideDone)
+            Toggle("Hide Done Cards", isOn: $window.cardFilter.hideDone)
             if !board.labels.isEmpty {
                 Section("Labels") {
                     ForEach(board.labels) { label in
@@ -318,11 +319,11 @@ struct BoardDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let err = window.stacksError, window.stacks.isEmpty {
             ContentUnavailableView {
-                Label("Could not load lists", systemImage: "exclamationmark.triangle")
+                Label("Could Not Load Lists", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(err)
             } actions: {
-                Button("Try again") {
+                Button("Try Again") {
                     Task { await appState.loadStacks(boardId: board.id) }
                 }
             }

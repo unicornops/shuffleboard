@@ -59,7 +59,7 @@ struct BoardLabelsSheet: View {
                 Button {
                     edit(nil)
                 } label: {
-                    Label("New Label", systemImage: "plus")
+                    Label("New Label\u{2026}", systemImage: "plus")
                 }
                 Spacer()
             }
@@ -69,7 +69,7 @@ struct BoardLabelsSheet: View {
         .actionErrorBanner(appState)
         .sheet(item: $editing) { edited in
             LabelEditorSheet(
-                heading: edited.label == nil ? "New label" : "Edit label",
+                heading: edited.label == nil ? "New Label" : "Edit Label",
                 placeholder: "Label name",
                 actionTitle: edited.label == nil ? "Create" : "Save",
                 title: $draftTitle,
@@ -121,7 +121,7 @@ struct BoardLabelsSheet: View {
                 Image(systemName: "pencil")
             }
             .buttonStyle(.borderless)
-            .help("Rename or recolor")
+            .help("Rename or recolour")
             .accessibilityLabel("Edit \(label.title)")
             Button {
                 pendingDelete = label
@@ -174,8 +174,8 @@ private struct EditedLabel: Identifiable {
 struct LabelEditorSheet: View {
     static let defaultColor = "31CC7C"
 
-    var heading: LocalizedStringKey = "New tag"
-    var placeholder: LocalizedStringKey = "Tag name"
+    var heading: LocalizedStringKey = "New Label"
+    var placeholder: LocalizedStringKey = "Label name"
     var actionTitle: LocalizedStringKey = "Create"
     @Binding var title: String
     @Binding var color: String

@@ -2,8 +2,12 @@
 """Checks the app's String Catalogs (#162).
 
     scripts/i18n/catalog.py lint
-        Checks every catalog in Shuffleboard/ on its own (any OS): it parses, its source language is English, and
-        every translation and plural form formats the same arguments as its key.
+        Checks every catalog in Shuffleboard/ on its own (any OS): it parses, its source language is English,
+        every translation and plural form formats the same arguments as its key, and no two keys differ only in
+        capitalisation ("Delete card" and "Delete Card"), which gives translators two strings for one meaning (#222).
+
+    scripts/i18n/catalog.py selftest
+        Runs the lint's own tests on small example catalogs.
 
     scripts/i18n/catalog.py check DERIVED_DATA [--write]
         Compares the catalogs with the strings the compiler found in the app's code, from the `.stringsdata` files a
@@ -116,7 +120,21 @@ def lint_catalog(name: str, catalog: dict) -> list[str]:
                 cases = substitution.get("variations", {}).get("plural", {})
                 if cases and "other" not in cases:
                     errors.append(f"{where}: substitution {substitution_name} has no \"other\" form")
-    return errors
+    return errors + case_duplicates(name, catalog)
+
+
+def case_duplicates(name: str, catalog: dict) -> list[str]:
+    """Keys that differ only in capitalisation: one meaning, two strings to translate. Pick the capitalisation
+    CONTRIBUTING.md asks for (title case for a control, sentence case for a message) and reword the other use if it
+    really is a different kind of text."""
+    groups: dict[str, list[str]] = {}
+    for key in catalog.get("strings", {}):
+        groups.setdefault(key.casefold(), []).append(key)
+    return [
+        f"{name}: keys differ only in capitalisation: " + ", ".join(repr(key) for key in sorted(keys))
+        for keys in groups.values()
+        if len(keys) > 1
+    ]
 
 
 def lint() -> int:
@@ -139,6 +157,33 @@ def lint() -> int:
         print(f"{len(found)} catalogs OK: " + ", ".join(
             f"{path.name} ({len(load(path).get('strings', {}))} keys)" for path in found.values()))
     return 1 if errors else 0
+
+
+def selftest() -> int:
+    """The lint's checks on small catalogs, so a change to them can be tried without editing the app's."""
+    def strings(*keys: str) -> dict:
+        return {"sourceLanguage": SOURCE_LANGUAGE, "strings": {key: {} for key in keys}, "version": "1.0"}
+
+    cases = [
+        ("a clean catalog", strings("Delete Card\u2026", "Delete card?", "Delete"), []),
+        ("keys that differ only in case", strings("Try Again", "Try again", "Retry"),
+         ["t: keys differ only in capitalisation: 'Try Again', 'Try again'"]),
+        ("case with a placeholder", strings("Sign Out of %@", "Sign out of %@", "Sign Out"),
+         ["t: keys differ only in capitalisation: 'Sign Out of %@', 'Sign out of %@'"]),
+        ("not English", {"sourceLanguage": "de", "strings": {}}, ["t: the source language must be 'en'"]),
+        ("a translation that drops a placeholder", {
+            "sourceLanguage": SOURCE_LANGUAGE,
+            "strings": {"Delete %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Löschen"}}}}},
+        }, ["t de: 'Delete %@': 'Löschen' doesn't format the same arguments as the key"]),
+    ]
+    failures = 0
+    for description, catalog, expected in cases:
+        found = lint_catalog("t", catalog)
+        if found != expected:
+            failures += 1
+            print(f"FAIL: {description}: expected {expected}, got {found}", file=sys.stderr)
+    print(f"{len(cases) - failures} of {len(cases)} lint self-tests passed")
+    return 1 if failures else 0
 
 
 def format_catalogs() -> int:
@@ -225,6 +270,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("lint", help="check the catalogs on their own")
     commands.add_parser("format", help="write the catalogs as Xcode does")
+    commands.add_parser("selftest", help="run the lint's own tests")
     check_parser = commands.add_parser("check", help="compare the catalogs with a build's extracted strings")
     check_parser.add_argument("derived_data", type=Path)
     check_parser.add_argument("--write", action="store_true", help="update the catalogs instead of failing")
@@ -233,6 +279,8 @@ def main() -> int:
         return lint()
     if args.command == "format":
         return format_catalogs()
+    if args.command == "selftest":
+        return selftest()
     return check(args.derived_data, args.write)
 
 

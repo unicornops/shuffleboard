@@ -271,7 +271,7 @@ func uniqueTitle(_ prefix: String) -> String {
 /// be. It finds layouts that cut text off, and text that isn't translated (it isn't doubled).
 ///
 /// A plain string doubles as "Save Save". One with values doubles its format, the first copy without the values'
-/// `%`: "Sign Out of \(id)" shows as "Sign Out of @ Sign Out of alice@localhost". Either way, it ends with a space
+/// `%`: "Sign Out of \(id)…" shows as "Sign Out of @… Sign Out of alice@localhost…". Either way, it ends with a space
 /// and the English text.
 enum PseudoLanguage {
     static var isOn: Bool {

@@ -1085,7 +1085,7 @@ enum DeckAPIError: LocalizedError {
 
     private static var sessionEndedMessage: String {
         String(localized: """
-        Your Nextcloud session has ended — the app password may have been revoked. Please sign in again.
+        Your Nextcloud session has ended: the app password may have been revoked. Please sign in again.
         """)
     }
 

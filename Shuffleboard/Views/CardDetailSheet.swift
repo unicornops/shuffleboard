@@ -249,7 +249,7 @@ struct CardDetailSheet: View {
 
     private var cardActions: some View {
         Section {
-            Button("Archive card") {
+            Button("Archive Card") {
                 Task {
                     await appState.archiveCard(currentCard ?? card, boardId: boardId)
                     dismiss()
@@ -257,7 +257,7 @@ struct CardDetailSheet: View {
                 }
             }
             .help("Hide the card from the board; restore it from Archived Cards")
-            Button("Delete card", role: .destructive) {
+            Button("Delete Card\u{2026}", role: .destructive) {
                 showDeleteConfirmation = true
             }
         }
@@ -423,7 +423,7 @@ extension CardDetailSheet {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("Add file…", systemImage: "paperclip")
+                    Label("Add File\u{2026}", systemImage: "paperclip")
                 }
                 .disabled(isUploadingAttachment)
                 if isUploadingAttachment {
@@ -628,10 +628,10 @@ extension CardDetailSheet {
                     newLabelColor = "31CC7C"
                     showCreateLabel = true
                 } label: {
-                    Label("Create new tag…", systemImage: "plus.circle")
+                    Label("New Label\u{2026}", systemImage: "plus.circle")
                 }
             } label: {
-                Text("Add label")
+                Text("Add Label")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -776,7 +776,7 @@ private struct LabelChip: View {
                 }
                 .buttonStyle(.plain)
                 .help("Remove label")
-                .accessibilityLabel("Remove label \(label.title)")
+                .accessibilityLabel("Remove Label \(label.title)")
             }
         }
         .padding(.horizontal, 8)

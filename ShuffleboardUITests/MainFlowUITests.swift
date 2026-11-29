@@ -53,7 +53,7 @@ final class MainFlowUITests: XCTestCase {
         }
 
         // From the board's header.
-        app.find(.button, "Edit board").waitToAppear().click()
+        app.find(.button, "Edit Board").waitToAppear().click()
         app.find(.textField, "Enter board name").waitToAppear().replaceText(with: board.title + " again")
         app.find(.button, "Save").click()
         app.element("board: \(board.title) again").waitToAppear("Board renamed from its header not shown")
@@ -71,10 +71,11 @@ final class MainFlowUITests: XCTestCase {
 
         app.element("board: \(board.title)").rightClick()
         app.menuItems.withText("Archive").firstMatch.waitToAppear("The board's context menu did not open")
-        // Edit > Delete in the menu bar has the same title; the open context menu's item is the hittable one.
-        let delete = app.menuItems.matching(textPredicate("Delete", in: ["title"])).allElementsBoundByIndex
+        // It asks first, so it has an ellipsis (#222), unlike Edit > Delete in the menu bar; the open context
+        // menu's item is the hittable one.
+        let delete = app.menuItems.matching(textPredicate("Delete\u{2026}", in: ["title"])).allElementsBoundByIndex
             .first { $0.isHittable }
-        try XCTUnwrap(delete, "No Delete item in the board's context menu").click()
+        try XCTUnwrap(delete, "No Delete\u{2026} item in the board's context menu").click()
         // The dialog's button, not its Touch Bar copy, which can't be clicked.
         app.windows.descendants(matching: .button).matching(textPredicate("Delete", in: ["label"])).firstMatch
             .waitToAppear("No confirmation before deleting the board").click()
@@ -141,13 +142,13 @@ final class MainFlowUITests: XCTestCase {
         app.openBoard(board.title)
 
         for list in ["To do", "Done"] {
-            app.find(.button, "Add list").waitToAppear().click()
+            app.find(.button, "New List").waitToAppear().click()
             app.find(.textField, "Enter list name").waitToAppear().typeText(list)
             app.find(.button, "Create").click()
             app.list(list).waitToAppear("List \(list) not shown after creating it")
         }
 
-        app.list("To do").buttons.withText("Add card").firstMatch.click()
+        app.list("To do").buttons.withText("Add Card").firstMatch.click()
         // The field takes focus by itself (#140): type straight away, without clicking it.
         app.find(.textField, "Card title").waitToAppear()
         app.typeText("Write UI tests\r")
@@ -176,8 +177,8 @@ final class MainFlowUITests: XCTestCase {
         app.openBoard(board.title)
 
         // From the list's menu.
-        app.list("To do").waitToAppear().descendants(matching: .any).withText("List actions").firstMatch.click()
-        app.menuItems.withText("Rename list").firstMatch.waitToAppear("No Rename list item in the list's menu").click()
+        app.list("To do").waitToAppear().descendants(matching: .any).withText("List Actions").firstMatch.click()
+        app.menuItems.withText("Rename List").firstMatch.waitToAppear("No Rename List item in the list's menu").click()
         app.find(.textField, "List name").waitToAppear("No field to rename the list").replaceText(with: "Backlog\r")
         app.list("Backlog").waitToAppear("Renamed list not shown")
         try await eventually("List not renamed on the server") {
@@ -505,7 +506,7 @@ final class MainFlowUITests: XCTestCase {
         try await app.launch(on: server, as: [UITestServer.alice])
         app.openBoard(board.title)
         app.card("Still here offline").waitToAppear()
-        app.find(.button, "Add card").waitToAppear("No Add card button while online")
+        app.find(.button, "Add Card").waitToAppear("No Add Card button while online")
         // The copy is saved a second after the last change.
         try await Task.sleep(for: .seconds(2))
 
@@ -516,8 +517,8 @@ final class MainFlowUITests: XCTestCase {
         app.element("offline banner").waitToAppear("No offline banner once the server went away")
         XCTAssertEqual(app.windows.firstMatch.frame, windowFrame, "The window changed size when the banner appeared")
         XCTAssertTrue(app.card("Still here offline").exists, "The board is no longer shown")
-        XCTAssertFalse(app.find(.button, "Add card").exists, "Cards can still be added")
-        XCTAssertFalse(app.find(.button, "Add list").isEnabled, "Lists can still be added")
+        XCTAssertFalse(app.find(.button, "Add Card").exists, "Cards can still be added")
+        XCTAssertFalse(app.find(.button, "New List").isEnabled, "Lists can still be added")
         app.card("Still here offline").click()
         app.element("card read-only notice").waitToAppear("The card's sheet doesn't say it's read-only")
         XCTAssertFalse(app.find(.textField, "card title").isEnabled, "The card's title can still be edited")
@@ -536,7 +537,7 @@ final class MainFlowUITests: XCTestCase {
             app.element("offline banner").waitForNonExistence(timeout: 15),
             "The offline banner stayed once the server was back"
         )
-        app.find(.button, "Add card").waitToAppear("Editing didn't come back with the server")
+        app.find(.button, "Add Card").waitToAppear("Editing didn't come back with the server")
     }
 
     // MARK: - Labels
@@ -674,7 +675,7 @@ final class MainFlowUITests: XCTestCase {
 
         // Cancelling the confirmation leaves Bob signed in (#218).
         accountMenu().click()
-        app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.bob))").firstMatch.waitToAppear().click()
+        signOutItem(UITestServer.bob).click()
         confirmationButton("Cancel", "No confirmation before signing out").click()
         XCTAssertTrue(
             app.element("board: \(bobsTitle)").waitToAppear("Bob's board gone after cancelling the sign-out").exists
@@ -682,13 +683,13 @@ final class MainFlowUITests: XCTestCase {
 
         // Signing out of Bob goes back to Alice; signing out of her too shows the sign-in screen.
         accountMenu().click()
-        app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.bob))").firstMatch.waitToAppear().click()
+        signOutItem(UITestServer.bob).click()
         confirmationButton("Sign Out", "No confirmation before signing out").click()
         app.element("board: \(board.title)").waitToAppear("Not back on Alice's account after signing Bob out")
         accountMenu().click()
-        app.menuItems.withText("Sign Out of \(server.accountId(UITestServer.alice))").firstMatch.waitToAppear().click()
+        signOutItem(UITestServer.alice).click()
         confirmationButton("Sign Out", "No confirmation before signing out").click()
-        app.find(.button, "Sign in with browser").waitToAppear("Sign-in screen not shown after signing out")
+        app.find(.button, "Sign In with Browser").waitToAppear("Sign-in screen not shown after signing out")
 
         for account in accounts {
             let client = DeckClient(server: server, user: account.user, appPassword: account.appPassword)
@@ -705,7 +706,12 @@ final class MainFlowUITests: XCTestCase {
     }
 
     private func accountMenu() -> XCUIElement {
-        let menu = app.find(.menuButton, "Account menu")
-        return menu.waitForExistence(timeout: 5) ? menu : app.find(.popUpButton, "Account menu").waitToAppear()
+        let menu = app.find(.menuButton, "Account Menu")
+        return menu.waitForExistence(timeout: 5) ? menu : app.find(.popUpButton, "Account Menu").waitToAppear()
+    }
+
+    /// The account menu's "Sign Out of <account>…", which asks first (#218), hence the ellipsis.
+    private func signOutItem(_ user: String) -> XCUIElement {
+        app.menuItems.withText("Sign Out of \(server.accountId(user))\u{2026}").firstMatch.waitToAppear()
     }
 }

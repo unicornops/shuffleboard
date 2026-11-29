@@ -10,7 +10,7 @@ struct NewStackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("New list")
+            Text("New List")
                 .font(.headline)
 
             VStack(alignment: .leading, spacing: 6) {

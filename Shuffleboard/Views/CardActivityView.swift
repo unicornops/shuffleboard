@@ -35,7 +35,7 @@ struct CardActivityView: View {
                 eventRow(event)
             }
             if hasOlder {
-                Button("Show older activity") {
+                Button("Show Older Activity") {
                     Task { await loadPage(since: events.last?.id) }
                 }
                 .buttonStyle(.link)

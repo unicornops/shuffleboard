@@ -247,12 +247,12 @@ struct BoardSharingSheet: View {
             return String(localized: "You can't remove your own access here")
         }
         return board.canManage
-            ? String(localized: "Stop sharing")
+            ? String(localized: "Remove their access to this board")
             : String(localized: "Only people with manage rights can remove shares")
     }
 
     private func stopSharingLabel(_ entry: ACLEntry) -> String {
-        guard let name = entry.participant?.displayName else { return String(localized: "Stop sharing") }
-        return String(localized: "Stop sharing with \(name)")
+        guard let name = entry.participant?.displayName else { return String(localized: "Stop Sharing") }
+        return String(localized: "Stop Sharing with \(name)")
     }
 }

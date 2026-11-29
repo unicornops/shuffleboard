@@ -26,7 +26,7 @@ final class ScreenshotTests: XCTestCase {
     private func captureScreens(appearance: String) async throws {
         let signedOut = XCUIApplication()
         try await signedOut.launch(on: server, as: [], appearance: appearance)
-        signedOut.find(.button, "Sign in with browser").waitToAppear()
+        signedOut.find(.button, "Sign In with Browser").waitToAppear()
         keep(signedOut, "sign-in", appearance)
         signedOut.terminate()
 

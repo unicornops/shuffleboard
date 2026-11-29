@@ -50,14 +50,36 @@ final class LocalizationTests: XCTestCase {
     func testDeleteConfirmationsAreWholeSentences() {
         XCTAssertEqual(
             DeleteConfirmation.card("Paint"),
-            "\u{201c}Paint\u{201d} will be deleted. You can restore it from Deck in your browser until the server "
-                + "clears deleted items (after 5 hours by default)."
+            "\u{201c}Paint\u{201d} will be deleted. You can restore it from Deck in your browser for a limited time."
         )
         XCTAssertTrue(DeleteConfirmation.board("Home").hasPrefix("\u{201c}Home\u{201d} and all its lists and cards"))
         XCTAssertEqual(
             DeleteConfirmation.signOut,
             "Shuffleboard will forget this account and remove its saved boards from this Mac. "
                 + "Your boards stay on the server."
+        )
+    }
+
+    /// How long Deck keeps deleted items is up to the server, and nothing in the API says, so the confirmations
+    /// don't promise a time (#222).
+    func testDeleteConfirmationsDoNotStateTheRetention() {
+        let messages = [
+            DeleteConfirmation.card("Paint"),
+            DeleteConfirmation.thisCard,
+            DeleteConfirmation.list("To do"),
+            DeleteConfirmation.board("Home"),
+        ]
+        for message in messages {
+            XCTAssertTrue(message.hasSuffix("for a limited time."), message)
+            XCTAssertNil(message.rangeOfCharacter(from: .decimalDigits), message)
+        }
+    }
+
+    /// The due date filter's options are menu items, so they're in title case like the rest of the menu (#222).
+    func testDueFilterOptionsAreInTitleCase() {
+        XCTAssertEqual(
+            CardFilter.Due.allCases.map(\.title),
+            ["Any Due Date", "Overdue", "Due in the Next 7 Days", "No Due Date"]
         )
     }
 }
