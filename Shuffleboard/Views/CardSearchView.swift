@@ -12,7 +12,7 @@ struct CardSearchField: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search cards on all boards", text: $window.cardSearchText)
+            TextField("Search all cards", text: $window.cardSearchText)
                 .textFieldStyle(.plain)
                 .focused($isFocused)
                 .accessibilityIdentifier("Search all boards")
