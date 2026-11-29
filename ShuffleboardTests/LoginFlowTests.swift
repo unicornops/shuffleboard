@@ -293,7 +293,9 @@ final class LoginFlowTests: XCTestCase {
 
     func testOtherNetworkFailuresUseTheirOwnWords() async {
         let error = await failure(start: StubResponse(error: URLError(.notConnectedToInternet)))
-        XCTAssertEqual(error, .network(URLError(.notConnectedToInternet)))
+        // URLSession adds details to the error, so compare its code.
+        guard case let .network(urlError)? = error else { return XCTFail("got \(String(describing: error))") }
+        XCTAssertEqual(urlError.code, .notConnectedToInternet)
         XCTAssertEqual(error?.localizedDescription, "This Mac isn't connected to the internet.")
     }
 
