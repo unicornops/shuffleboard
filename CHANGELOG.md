@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.2](https://github.com/unicornops/shuffleboard/compare/v0.28.1...v0.28.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* make error messages say what failed, and stop failures going unreported ([#241](https://github.com/unicornops/shuffleboard/issues/241)) ([5696ce5](https://github.com/unicornops/shuffleboard/commit/5696ce54b6ce72d6c05bdb9638bba652bcf32439)), closes [#214](https://github.com/unicornops/shuffleboard/issues/214)
+
 ## [0.28.1](https://github.com/unicornops/shuffleboard/compare/v0.28.0...v0.28.1) (2026-11-29)
 
 
