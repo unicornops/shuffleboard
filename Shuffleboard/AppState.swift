@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import SwiftUI
 
@@ -21,10 +22,17 @@ final class AppState: ObservableObject {
     /// Why the server can't be reached, if it can't (#156). The boards on the Mac are shown read-only meanwhile.
     @Published private(set) var connectionProblem: ConnectionProblem?
     @Published var isLoading = false
-    /// Errors shown inline where they happen: the login screen, the empty sidebar and the create sheets.
+    /// Why signing in failed, or why there are no boards to list, shown in place on the login screen and in the
+    /// empty sidebar. Nothing else goes here (#214): a failed action goes to `banners` (see `report`), and an action
+    /// with a sheet of its own throws a `FailureMessage` for the sheet to show.
     @Published var errorMessage: String?
-    /// Errors from actions that have no UI of their own (moving, deleting, labelling…), shown as a banner.
-    @Published var actionError: String?
+    /// Failures from actions that have no UI of their own (moving, deleting, labelling…), and passing notes, shown
+    /// as banners over the window; see AppState+Errors.
+    @Published var banners = BannerQueue()
+    /// How long an informational banner stays; tests shorten it.
+    var informationBannerLifetime: TimeInterval = 8
+    /// Reads a new banner out to VoiceOver; tests record it instead.
+    var announce: @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     @Published var showingLogin = false
     /// The server's Deck version (e.g. "1.18.5"), read once per account; nil until known.
     @Published private(set) var serverDeckVersion: String?
@@ -152,13 +160,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Shows `error` in the action error banner.
-    func report(_ error: Error) {
-        guard !endSessionIfUnauthorized(error) else { return }
-        noteConnectionProblem(error)
-        actionError = error.localizedDescription
-    }
-
     /// If `error` means the app password was revoked or has expired, signs the active account out. With
     /// other accounts signed in it switches to the next one and says why in the banner; otherwise it returns
     /// to the login screen with an explanation. Returns `true` if it did, so the caller shows nothing further.
@@ -169,7 +170,11 @@ final class AppState: ObservableObject {
         if isLoggedIn, let account = activeAccount {
             logout()
             if isLoggedIn {
-                actionError = String(localized: "Signed out of \(account.id): \(error.localizedDescription)")
+                showBanner(
+                    .failure,
+                    title: String(localized: "Signed out of \(account.id)."),
+                    detail: error.localizedDescription
+                )
             } else {
                 errorMessage = error.localizedDescription
             }
@@ -189,14 +194,23 @@ final class AppState: ObservableObject {
     /// Ends the active account's session locally and forgets its credentials. If another account is signed
     /// in, switches to it; otherwise returns to the login screen. Does not contact the server; see `signOut()`.
     func logout() {
+        // Set if the Keychain couldn't be updated: the account would be back at the next launch, so say so.
+        var notForgotten: String?
         if let account = activeAccount {
             Task { [reminders] in await reminders?.forget(accountId: account.id) }
             forgetCache(of: account.id)
             savedAccounts.remove(account.id)
-            try? credentialStore.save(savedAccounts)
+            do {
+                try credentialStore.save(savedAccounts)
+            } catch {
+                notForgotten = keychainFailureMessage(error, signingOutOf: account.id)
+            }
         }
         if let next = savedAccounts.active {
             activate(next)
+            if let notForgotten {
+                showBanner(.failure, title: notForgotten)
+            }
             Task { await loadBoards() }
             return
         }
@@ -206,6 +220,7 @@ final class AppState: ObservableObject {
         accounts = []
         isLoggedIn = false
         showingLogin = true
+        errorMessage = notForgotten
     }
 
     func loadBoards() async {
@@ -234,10 +249,13 @@ final class AppState: ObservableObject {
             if noteConnectionProblem(error), !boards.isEmpty {
                 return
             }
-            errorMessage = error.localizedDescription
-            // The sidebar only shows `errorMessage` when there are no boards; a failed refresh needs the banner.
-            if !boards.isEmpty {
-                report(error)
+            guard !FailureReason.isCancellation(error) else { return }
+            if boards.isEmpty {
+                // The empty sidebar says why it's empty.
+                errorMessage = FailureReason.text(for: error)
+            } else {
+                // The boards stay as they were; a failed refresh needs the banner.
+                report(error, while: .refreshingBoards) { [weak self] in await self?.loadBoards() }
             }
         }
     }
@@ -305,8 +323,8 @@ final class AppState: ObservableObject {
                 return
             }
             // A cancelled load (the board view went away) is not an error worth showing.
-            if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
-                updateLists(of: boardId) { $0.error = error.localizedDescription }
+            if !FailureReason.isCancellation(error) {
+                updateLists(of: boardId) { $0.error = FailureReason.text(for: error) }
             }
         }
     }
@@ -315,18 +333,15 @@ final class AppState: ObservableObject {
         await loadBoards()
     }
 
-    /// Returns `true` if the stack was created successfully, `false` otherwise (and sets `errorMessage`).
-    func createStack(boardId: Int, title: String) async -> Bool {
-        guard let api = deckAPI else { return false }
+    /// Creates a list at the end of the board. Throws a `FailureMessage` for the sheet to show.
+    func createStack(boardId: Int, title: String) async throws {
+        guard let api = deckAPI else { throw FailureMessage(.creatingList) }
         do {
             _ = try await api.createStack(boardId: boardId, title: title)
-            await loadStacks(boardId: boardId)
-            return true
         } catch {
-            guard !endSessionIfUnauthorized(error) else { return false }
-            errorMessage = error.localizedDescription
-            return false
+            throw failure(error, while: .creatingList)
         }
+        await loadStacks(boardId: boardId)
     }
 
     /// True while `reorderStacks` is saving, so a second drag can't interleave its updates with the first.
@@ -365,7 +380,7 @@ final class AppState: ObservableObject {
                     order: newOrder
                 )
             } catch {
-                report(error)
+                report(error, while: .movingList)
                 await loadStacks(boardId: boardId)
                 return
             }
@@ -386,7 +401,7 @@ final class AppState: ObservableObject {
         do {
             _ = try await api.updateStack(boardId: boardId, stackId: stackId, title: trimmed, order: order)
         } catch {
-            report(error)
+            report(error, while: .renamingList)
             await loadStacks(boardId: boardId)
         }
     }
@@ -398,7 +413,7 @@ final class AppState: ObservableObject {
             try await api.deleteStack(boardId: boardId, stackId: stackId)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .deletingList)
         }
     }
 
@@ -408,7 +423,7 @@ final class AppState: ObservableObject {
             try await api.assignLabel(boardId: boardId, stackId: stackId, cardId: cardId, labelId: labelId)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .addingLabelToCard)
         }
     }
 
@@ -418,24 +433,24 @@ final class AppState: ObservableObject {
             try await api.removeLabel(boardId: boardId, stackId: stackId, cardId: cardId, labelId: labelId)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .removingLabelFromCard)
         }
     }
 
-    /// Creates a new label on the board and refreshes board/stacks. Returns the new label id if successful.
-    func createLabel(boardId: Int, title: String, color: String) async -> Int? {
-        guard let api = deckAPI else { return nil }
+    /// Creates a new label on the board, refreshes board/stacks and returns the new label's id. Throws a
+    /// `FailureMessage` for the label editor to show.
+    func createLabel(boardId: Int, title: String, color: String) async throws -> Int {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard let api = deckAPI, !trimmed.isEmpty else { throw FailureMessage(.creatingLabel) }
+        let label: DeckLabel
         do {
-            let label = try await api.createLabel(boardId: boardId, title: trimmed, color: color)
-            // Reloads the board's labels and, for the selected board, its lists.
-            await loadBoards()
-            return label.id
+            label = try await api.createLabel(boardId: boardId, title: trimmed, color: color)
         } catch {
-            report(error)
-            return nil
+            throw failure(error, while: .creatingLabel)
         }
+        // Reloads the board's labels and, for the selected board, its lists.
+        await loadBoards()
+        return label.id
     }
 }
 
@@ -475,7 +490,7 @@ extension AppState {
                 window.selectedBoardId = activeBoards.first?.id
             }
         } catch {
-            report(error)
+            report(error, while: .archivingBoard) { [weak self] in await self?.archiveBoard(id: id) }
         }
     }
 
@@ -488,44 +503,38 @@ extension AppState {
                 boards[idx].archived = false
             }
         } catch {
-            report(error)
+            report(error, while: .unarchivingBoard) { [weak self] in await self?.unarchiveBoard(id: id) }
         }
     }
 
     /// Renames and recolours a board, keeping its archived state. The sidebar and the board's title change as
-    /// soon as the server confirms. Returns `true` if the board was saved, `false` otherwise (and sets
-    /// `errorMessage`, which the edit sheet shows).
-    func updateBoard(id: Int, title: String, color: String) async -> Bool {
+    /// soon as the server confirms. Throws a `FailureMessage` for the edit sheet to show.
+    func updateBoard(id: Int, title: String, color: String) async throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let api = deckAPI, !trimmed.isEmpty,
-              let board = boards.first(where: { $0.id == id }) else { return false }
+              let board = boards.first(where: { $0.id == id }) else { throw FailureMessage(.savingBoard) }
+        let saved: Board
         do {
-            let saved = try await api.updateBoard(id: id, title: trimmed, color: color, archived: board.archived)
-            guard api === deckAPI else { return false }
-            if let idx = boards.firstIndex(where: { $0.id == id }) {
-                boards[idx].title = saved.title
-                boards[idx].color = saved.color ?? color
-            }
-            return true
+            saved = try await api.updateBoard(id: id, title: trimmed, color: color, archived: board.archived)
         } catch {
-            guard !endSessionIfUnauthorized(error) else { return false }
-            errorMessage = error.localizedDescription
-            return false
+            throw failure(error, while: .savingBoard)
+        }
+        guard api === deckAPI else { return }
+        if let idx = boards.firstIndex(where: { $0.id == id }) {
+            boards[idx].title = saved.title
+            boards[idx].color = saved.color ?? color
         }
     }
 
-    /// Returns `true` if the board was created successfully, `false` otherwise (and sets `errorMessage`).
-    func createBoard(title: String, color: String) async -> Bool {
-        guard let api = deckAPI else { return false }
+    /// Creates a board and reloads the board list. Throws a `FailureMessage` for the sheet to show.
+    func createBoard(title: String, color: String) async throws {
+        guard let api = deckAPI else { throw FailureMessage(.creatingBoard) }
         do {
             _ = try await api.createBoard(title: title, color: color)
-            await loadBoards()
-            return true
         } catch {
-            guard !endSessionIfUnauthorized(error) else { return false }
-            errorMessage = error.localizedDescription
-            return false
+            throw failure(error, while: .creatingBoard)
         }
+        await loadBoards()
     }
 }
 
@@ -534,8 +543,8 @@ extension AppState {
 @MainActor
 extension AppState {
     /// Restores a deleted board; returns `true` if it was (`BoardWindow.restoreBoard` then opens it). Deck before
-    /// 1.17 refuses with 403 (a server bug, fixed in Deck 1.17.0); the banner then says so instead of "Permission
-    /// denied".
+    /// 1.17 refuses with 403 (a server bug, fixed in Deck 1.17.0); the banner then says so instead of blaming the
+    /// user's permissions.
     @discardableResult
     func restoreBoard(id: Int) async -> Bool {
         guard let api = deckAPI else { return false }
@@ -545,12 +554,16 @@ extension AppState {
             return true
         } catch DeckAPIError.permissionDenied {
             if let version = try? await api.deckVersion(), !DeckAPI.version(version, isAtLeast: "1.17") {
-                actionError = Self.restoreUnsupportedMessage(deckVersion: version)
+                showBanner(
+                    .failure,
+                    title: ErrorContext.restoringBoard.summary,
+                    detail: Self.restoreUnsupportedMessage(deckVersion: version)
+                )
             } else {
-                report(DeckAPIError.permissionDenied)
+                report(DeckAPIError.permissionDenied, while: .restoringBoard)
             }
         } catch {
-            report(error)
+            report(error, while: .restoringBoard)
         }
         return false
     }
@@ -574,7 +587,7 @@ extension AppState {
                 window.selectedBoardId = activeBoards.first?.id
             }
         } catch {
-            report(error)
+            report(error, while: .deletingBoard)
         }
     }
 }
@@ -584,27 +597,27 @@ extension AppState {
 @MainActor
 extension AppState {
     /// Copies a board (see `DeckAPI.copyBoard`), with `boardCopyProgress` counting the lists and cards done, and
-    /// returns the copy's id (`BoardWindow.duplicateBoard` then opens it). Returns nil for a blank title or a failure,
-    /// which sets `errorMessage` for the sheet; a failed copy is deleted again.
-    func duplicateBoard(id: Int, options: BoardCopyOptions) async -> Int? {
+    /// returns the copy's id (`BoardWindow.duplicateBoard` then opens it). Throws a `FailureMessage` for the sheet to
+    /// show, for a blank title or a failure; a failed copy is deleted again.
+    func duplicateBoard(id: Int, options: BoardCopyOptions) async throws -> Int? {
         var options = options
         options.title = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let api = deckAPI, !options.title.isEmpty,
-              let source = boards.first(where: { $0.id == id }) else { return nil }
+              let source = boards.first(where: { $0.id == id }) else { throw FailureMessage(.duplicatingBoard) }
         boardCopyProgress = nil
         defer { boardCopyProgress = nil }
+        let copy: Board
         do {
-            let copy = try await api.copyBoard(source, options: options) { [weak self] done, total in
+            copy = try await api.copyBoard(source, options: options) { [weak self] done, total in
                 self?.boardCopyProgress = BoardCopyProgress(done: done, total: total)
             }
-            guard api === deckAPI else { return nil }
-            await loadBoards()
-            return copy.id
         } catch {
-            guard !endSessionIfUnauthorized(error) else { return nil }
-            errorMessage = error.localizedDescription
-            return nil
+            throw failure(error, while: .duplicatingBoard)
         }
+        // Switched accounts meanwhile: the copy isn't one of the boards shown now.
+        guard api === deckAPI else { return nil }
+        await loadBoards()
+        return copy.id
     }
 }
 
@@ -715,7 +728,7 @@ extension AppState {
     /// Shares `board` with `sharee`, read-only to start, then refreshes the board's sharing list.
     func share(_ board: Board, with sharee: Sharee) async -> Bool {
         guard let type = sharee.shareType else { return false }
-        return await sharingAction(on: board) {
+        return await boardChange(boardId: board.id, while: .sharingBoard) {
             try await $0.addShare(
                 boardId: board.id,
                 type: type,
@@ -727,14 +740,16 @@ extension AppState {
 
     func updateShare(_ entry: ACLEntry, on board: Board, permissions: SharePermissions) async {
         guard let aclId = entry.id else { return }
-        _ = await sharingAction(on: board) {
+        _ = await boardChange(boardId: board.id, while: .changingShare) {
             try await $0.updateShare(boardId: board.id, aclId: aclId, permissions: permissions)
         }
     }
 
     func removeShare(_ entry: ACLEntry, from board: Board) async {
         guard let aclId = entry.id else { return }
-        _ = await sharingAction(on: board) { try await $0.removeShare(boardId: board.id, aclId: aclId) }
+        _ = await boardChange(boardId: board.id, while: .removingShare) {
+            try await $0.removeShare(boardId: board.id, aclId: aclId)
+        }
     }
 
     /// Search results for the share field; empty (and the banner) on failure.
@@ -743,37 +758,43 @@ extension AppState {
         do {
             return try await api.searchSharees(query)
         } catch {
-            if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
-                report(error)
-            }
+            report(error, while: .searchingSharees)
             return []
         }
     }
 
-    /// Runs a sharing change, then re-fetches just this board so its sharing list and rights are current.
-    private func sharingAction(on board: Board, _ action: (DeckAPI) async throws -> Void) async -> Bool {
-        await boardChange(boardId: board.id, action)
-    }
-
-    /// Runs a change to a board's settings, then re-fetches just that board (and, with `reloadingLists`, its lists
-    /// if it is open) so the screen matches the server. Errors go to the banner.
+    /// Runs a change to a board's settings (its sharing or its labels), then re-fetches just that board (and, with
+    /// `reloadingLists`, its lists if it is open) so the screen matches the server. Errors go to the banner, saying
+    /// what `context` was being done.
     private func boardChange(
         boardId: Int,
+        while context: ErrorContext,
         reloadingLists: Bool = false,
         _ action: (DeckAPI) async throws -> Void
     ) async
         -> Bool {
-        guard let api = deckAPI else { return false }
         do {
-            try await action(api)
-            let updated = try await api.getBoard(id: boardId)
-            guard api === deckAPI else { return false }
-            if let index = boards.firstIndex(where: { $0.id == boardId }) {
-                boards[index] = updated
-            }
+            return try await changeBoard(boardId: boardId, reloadingLists: reloadingLists, action)
         } catch {
-            report(error)
+            report(error, while: context)
             return false
+        }
+    }
+
+    /// `boardChange` without the banner: throws the error as it came. Returns `false` if the account was switched
+    /// meanwhile, so there's nothing to show.
+    private func changeBoard(
+        boardId: Int,
+        reloadingLists: Bool,
+        _ action: (DeckAPI) async throws -> Void
+    ) async throws
+        -> Bool {
+        guard let api = deckAPI else { return false }
+        try await action(api)
+        let updated = try await api.getBoard(id: boardId)
+        guard api === deckAPI else { return false }
+        if let index = boards.firstIndex(where: { $0.id == boardId }) {
+            boards[index] = updated
         }
         if reloadingLists {
             await loadStacks(boardId: boardId)
@@ -787,18 +808,22 @@ extension AppState {
 @MainActor
 extension AppState {
     /// Renames and recolours a label, then reloads the board's labels and its lists, whose cards carry the label.
-    /// Returns `false` for a blank title or a failure (shown in the banner).
-    func updateLabel(_ label: DeckLabel, boardId: Int, title: String, color: String) async -> Bool {
+    /// Throws a `FailureMessage` for the label editor to show, for a blank title or a failure.
+    func updateLabel(_ label: DeckLabel, boardId: Int, title: String, color: String) async throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return await boardChange(boardId: boardId, reloadingLists: true) {
-            _ = try await $0.updateLabel(boardId: boardId, labelId: label.id, title: trimmed, color: color)
+        guard !trimmed.isEmpty else { throw FailureMessage(.savingLabel) }
+        do {
+            _ = try await changeBoard(boardId: boardId, reloadingLists: true) {
+                _ = try await $0.updateLabel(boardId: boardId, labelId: label.id, title: trimmed, color: color)
+            }
+        } catch {
+            throw failure(error, while: .savingLabel)
         }
     }
 
     /// Deletes a label from the board and its cards, then reloads them; the card filter stops using it.
     func deleteLabel(_ label: DeckLabel, boardId: Int) async -> Bool {
-        let deleted = await boardChange(boardId: boardId, reloadingLists: true) {
+        let deleted = await boardChange(boardId: boardId, while: .deletingLabel, reloadingLists: true) {
             try await $0.deleteLabel(boardId: boardId, labelId: label.id)
         }
         if deleted {
@@ -821,37 +846,47 @@ extension AppState {
 
     /// A page of the card's comments, newest first; nil (and the banner) on failure.
     func comments(for card: Card, offset: Int) async -> [CardComment]? {
-        await commentAction { try await $0.getComments(cardId: card.id, offset: offset) }
+        await commentAction(.loadingComments) { try await $0.getComments(cardId: card.id, offset: offset) }
     }
 
     func addComment(_ message: String, to card: Card) async -> CardComment? {
-        await commentAction { try await $0.addComment(cardId: card.id, message: message) }
+        await commentAction(.postingComment) { try await $0.addComment(cardId: card.id, message: message) }
     }
 
     func updateComment(_ comment: CardComment, message: String, on card: Card) async -> CardComment? {
-        await commentAction { try await $0.updateComment(cardId: card.id, commentId: comment.id, message: message) }
+        await commentAction(.savingComment) {
+            try await $0.updateComment(cardId: card.id, commentId: comment.id, message: message)
+        }
     }
 
     func deleteComment(_ comment: CardComment, from card: Card) async -> Bool {
-        await commentAction { try await $0.deleteComment(cardId: card.id, commentId: comment.id) } != nil
+        await commentAction(.deletingComment) {
+            try await $0.deleteComment(cardId: card.id, commentId: comment.id)
+        } != nil
     }
 
     /// A page of the card's history (#164), newest first, older than the event `since`; nil (and the banner) on
     /// failure. Notes a server without the Activity app, so the history is left out from then on.
     func activity(for card: Card, since: Int?, limit: Int) async -> CardActivityPage? {
-        let page = await commentAction { try await $0.getCardActivity(cardId: card.id, since: since, limit: limit) }
+        let page = await commentAction(.loadingActivity) {
+            try await $0.getCardActivity(cardId: card.id, since: since, limit: limit)
+        }
         if page == .unavailable {
             activityIsUnavailable = true
         }
         return page
     }
 
-    private func commentAction<Result: Sendable>(_ action: (DeckAPI) async throws -> Result) async -> Result? {
+    private func commentAction<Result: Sendable>(
+        _ context: ErrorContext,
+        _ action: (DeckAPI) async throws -> Result
+    ) async
+        -> Result? {
         guard let api = deckAPI else { return nil }
         do {
             return try await action(api)
         } catch {
-            report(error)
+            report(error, while: context)
             return nil
         }
     }
@@ -882,26 +917,22 @@ struct CardEdits {
 
 @MainActor
 extension AppState {
-    /// Saves the card sheet's edits to `card`, keeping its other fields as they are.
-    /// Returns `true` if the card was saved, `false` otherwise (and sets `errorMessage`).
-    func updateCard(boardId: Int, stackId: Int, card: Card, edits: CardEdits) async -> Bool {
-        guard let api = deckAPI else { return false }
+    /// Saves the card sheet's edits to `card`, keeping its other fields as they are. Throws a `FailureMessage` for
+    /// the sheet to show beside its Save button.
+    func updateCard(boardId: Int, stackId: Int, card: Card, edits: CardEdits) async throws {
+        guard let api = deckAPI else { throw FailureMessage(.savingCard) }
         guard edits.datesAreInOrder else {
-            errorMessage = CardEdits.datesOutOfOrderMessage
-            return false
+            throw FailureMessage(.savingCard, reason: CardEdits.datesOutOfOrderMessage)
         }
         var updated = card.withSchedule(startDate: edits.startDate, dueDate: edits.dueDate, isDone: edits.isDone)
         updated.title = edits.title
         updated.description = edits.description
         do {
             _ = try await api.updateCard(boardId: boardId, stackId: stackId, card: updated)
-            await loadStacks(boardId: boardId)
-            return true
         } catch {
-            guard !endSessionIfUnauthorized(error) else { return false }
-            errorMessage = error.localizedDescription
-            return false
+            throw failure(error, while: .savingCard)
         }
+        await loadStacks(boardId: boardId)
     }
 
     /// Creates a card at the end of the list and returns its id (`BoardWindow.createCard` then selects it); nil on
@@ -914,7 +945,7 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return card.id
         } catch {
-            report(error)
+            report(error, while: .creatingCard)
             return nil
         }
     }
@@ -926,7 +957,7 @@ extension AppState {
             try await api.archiveCard(boardId: boardId, stackId: card.stackId, cardId: card.id)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .archivingCard) { [weak self] in await self?.archiveCard(card, boardId: boardId) }
         }
     }
 
@@ -939,19 +970,19 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error)
+            report(error, while: .unarchivingCard)
             return false
         }
     }
 
-    /// The board's lists holding their archived cards; nil (and the banner) on failure.
-    func archivedStacks(boardId: Int) async -> [Stack]? {
-        guard let api = deckAPI else { return nil }
+    /// The board's lists holding their archived cards. Throws a `FailureMessage` for the sheet to show in their
+    /// place, with a way to try again.
+    func archivedStacks(boardId: Int) async throws -> [Stack] {
+        guard let api = deckAPI else { throw FailureMessage(.loadingArchivedCards) }
         do {
             return try await Self.sorted(api.getArchivedStacks(boardId: boardId))
         } catch {
-            report(error)
-            return nil
+            throw failure(error, while: .loadingArchivedCards)
         }
     }
 
@@ -965,7 +996,7 @@ extension AppState {
             try await api.assignUser(boardId: boardId, stackId: card.stackId, cardId: card.id, userId: user.uid)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .assigningCard)
         }
     }
 
@@ -982,7 +1013,7 @@ extension AppState {
             )
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .unassigningCard)
         }
     }
 
@@ -994,7 +1025,7 @@ extension AppState {
             _ = try await api.updateCard(boardId: boardId, stackId: card.stackId, card: updated)
             await loadStacks(boardId: boardId)
         } catch {
-            report(error)
+            report(error, while: .markingCardDone)
         }
     }
 
@@ -1007,7 +1038,7 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error)
+            report(error, while: .deletingCard)
             return false
         }
     }
@@ -1035,7 +1066,7 @@ extension AppState {
                 newStackId: toStackId
             )
         } catch {
-            report(error)
+            report(error, while: .movingCard)
             // Undone here too, in case the lists can't be reloaded either (the server can't be reached).
             if api === deckAPI {
                 undoMove(before)
@@ -1116,7 +1147,7 @@ extension AppState {
         do {
             return try await api.getCard(boardId: boardId, stackId: stackId, cardId: cardId)
         } catch {
-            report(error)
+            report(error, while: .loadingAttachments)
             return nil
         }
     }
@@ -1127,7 +1158,7 @@ extension AppState {
         do {
             return try await api.getAttachments(boardId: boardId, stackId: stackId, cardId: cardId)
         } catch {
-            report(error)
+            report(error, while: .loadingAttachments)
             return []
         }
     }
@@ -1153,7 +1184,7 @@ extension AppState {
             try data.write(to: saveURL)
             return true
         } catch {
-            report(error)
+            report(error, while: .downloadingAttachment(attachment.displayName))
             return false
         }
     }
@@ -1173,7 +1204,7 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error)
+            report(error, while: .uploadingAttachment(fileURL.lastPathComponent))
             return false
         }
     }
@@ -1200,7 +1231,7 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error)
+            report(error, while: .removingAttachment)
             return false
         }
     }
@@ -1219,7 +1250,7 @@ extension AppState {
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error)
+            report(error, while: .restoringAttachment)
             return false
         }
     }
@@ -1261,7 +1292,12 @@ extension AppState {
     func switchAccount(to account: Account) async {
         guard account.id != activeAccount?.id, let creds = savedAccounts.credentials(for: account.id) else { return }
         savedAccounts.activate(account.id)
-        try? credentialStore.save(savedAccounts)
+        do {
+            try credentialStore.save(savedAccounts)
+        } catch {
+            // Only which account opens at the next launch is lost.
+            logKeychainFailure(error)
+        }
         activate(creds)
         await loadBoards()
     }
@@ -1291,7 +1327,7 @@ extension AppState {
         for window in windows {
             window.sessionDidReset()
         }
-        actionError = nil
+        banners.dismissAll()
         errorMessage = nil
     }
 }

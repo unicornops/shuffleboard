@@ -165,6 +165,8 @@ struct UncheckedSendable<Value>: @unchecked Sendable {
 final class InMemoryCredentialStore: CredentialStore {
     var saved: SavedAccounts
     private(set) var saveCount = 0
+    /// Set to make saving fail, as when the Keychain is locked.
+    var saveError: Error?
 
     init(_ saved: SavedAccounts = SavedAccounts()) {
         self.saved = saved
@@ -192,11 +194,33 @@ final class InMemoryCredentialStore: CredentialStore {
 
     func save(_ accounts: SavedAccounts) throws {
         saveCount += 1
+        if let saveError {
+            throw saveError
+        }
         saved = accounts
     }
 }
 
 // MARK: - Helpers
+
+/// Runs an action whose sheet shows its own error, and returns the `FailureMessage` it threw; nil if it succeeded.
+@MainActor
+func failure(
+    _ action: @MainActor () async throws -> Void,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) async
+    -> FailureMessage? {
+    do {
+        try await action()
+        return nil
+    } catch let failure as FailureMessage {
+        return failure
+    } catch {
+        XCTFail("Threw \(error) rather than a FailureMessage", file: file, line: line)
+        return nil
+    }
+}
 
 let testServer = URL(string: "https://cloud.example")!
 

@@ -107,7 +107,9 @@ final class AppStateTests: XCTestCase {
         await app.deleteCard(boardId: 1, stackId: 10, cardId: 5)
 
         XCTAssertTrue(app.isLoggedIn)
-        XCTAssertEqual(app.actionError, DeckAPIError.permissionDenied.localizedDescription)
+        XCTAssertEqual(app.actionError, FailureMessage(.deletingCard, error: DeckAPIError.permissionDenied).text)
+        XCTAssertEqual(app.banners.newest?.title, "Couldn't delete the card.")
+        XCTAssertEqual(app.banners.newest?.kind, .failure)
     }
 
     // MARK: - Sign out (#58)
@@ -203,14 +205,13 @@ final class AppStateTests: XCTestCase {
         let start = try XCTUnwrap(DeckDate.parse("2026-10-03T09:00:00+00:00"))
         let due = try XCTUnwrap(DeckDate.parse("2026-10-10T12:00:00+00:00"))
 
-        let saved = await app.updateCard(
+        try await app.updateCard(
             boardId: 1,
             stackId: 10,
             card: card,
             edits: CardEdits(title: "Card", description: "", startDate: start, dueDate: due, isDone: true)
         )
 
-        XCTAssertTrue(saved)
         let put = try XCTUnwrap(StubURLProtocol.requests.first { $0.method == "PUT" })
         XCTAssertEqual(put.path, "/index.php/apps/deck/api/v1.0/boards/1/stacks/10/cards/5")
         XCTAssertEqual(DeckDate.parse(put.json?["duedate"] as? String), due)
@@ -219,14 +220,17 @@ final class AppStateTests: XCTestCase {
 
         // A start after the due date isn't sent: Deck would accept it.
         let before = StubURLProtocol.requests.count
-        let refused = await app.updateCard(
-            boardId: 1,
-            stackId: 10,
-            card: card,
-            edits: CardEdits(title: "Card", description: "", startDate: due, dueDate: start, isDone: false)
-        )
-        XCTAssertFalse(refused)
-        XCTAssertEqual(app.errorMessage, CardEdits.datesOutOfOrderMessage)
+        let refused = await failure {
+            try await app.updateCard(
+                boardId: 1,
+                stackId: 10,
+                card: card,
+                edits: CardEdits(title: "Card", description: "", startDate: due, dueDate: start, isDone: false)
+            )
+        }
+        XCTAssertEqual(refused, FailureMessage(.savingCard, reason: CardEdits.datesOutOfOrderMessage))
+        XCTAssertNil(app.errorMessage, "the sheet shows it, not the sidebar or the login screen")
+        XCTAssertNil(app.actionError)
         XCTAssertEqual(StubURLProtocol.requests.count, before)
     }
 
@@ -267,7 +271,10 @@ final class AppStateTests: XCTestCase {
 
         await app.assignUser(DeckUser(uid: "mallory"), boardId: 1, card: card)
 
-        XCTAssertEqual(app.actionError, "The user is not part of the board")
+        XCTAssertEqual(
+            app.actionError,
+            "Couldn't assign the card. The server said: “The user is not part of the board”"
+        )
     }
 
     // MARK: - Automatic refresh (#79)
@@ -454,7 +461,7 @@ final class AppStateTests: XCTestCase {
         let comment = await app.addComment("x", to: card)
 
         XCTAssertNil(comment)
-        XCTAssertEqual(app.actionError, "Comment too long")
+        XCTAssertEqual(app.actionError, "Couldn't post the comment. The server said: “Comment too long”")
         XCTAssertEqual(app.currentUserId, "rob", "edit/delete are offered on the signed-in user's own comments")
     }
 
@@ -498,7 +505,7 @@ final class AppStateTests: XCTestCase {
         let restored = await app.unarchiveCard(card, boardId: 1)
 
         XCTAssertFalse(restored)
-        XCTAssertEqual(app.actionError, DeckAPIError.permissionDenied.localizedDescription)
+        XCTAssertEqual(app.actionError, FailureMessage(.unarchivingCard, error: DeckAPIError.permissionDenied).text)
     }
 
     // MARK: - Sharing (#80)
@@ -586,7 +593,7 @@ extension AppStateTests {
 // MARK: - Editing boards (#133)
 
 extension AppStateTests {
-    func testEditingABoardUpdatesItInPlace() async {
+    func testEditingABoardUpdatesItInPlace() async throws {
         StubURLProtocol.handler = { request in
             if request.method == "PUT" {
                 return .json(#"{"id": 2, "title": "Renamed", "color": "9C59B6", "archived": false}"#)
@@ -599,9 +606,8 @@ extension AppStateTests {
         let app = await makeSignedInApp()
         let before = StubURLProtocol.requests.count
 
-        let saved = await app.updateBoard(id: 2, title: "  Renamed ", color: "9C59B6")
+        try await app.updateBoard(id: 2, title: "  Renamed ", color: "9C59B6")
 
-        XCTAssertTrue(saved)
         XCTAssertEqual(app.boards.map(\.title), ["One", "Renamed"], "renamed in place, order kept")
         XCTAssertEqual(app.boards.last?.color, "9C59B6")
         let sent = StubURLProtocol.requests.dropFirst(before)
@@ -623,11 +629,12 @@ extension AppStateTests {
         }
         let app = await makeSignedInApp()
 
-        let saved = await app.updateBoard(id: 1, title: "Renamed", color: "9C59B6")
+        let refused = await failure { try await app.updateBoard(id: 1, title: "Renamed", color: "9C59B6") }
 
-        XCTAssertFalse(saved)
         XCTAssertEqual(app.boards.first?.title, "One")
-        XCTAssertEqual(app.errorMessage, DeckAPIError.permissionDenied.localizedDescription, "shown in the sheet")
+        XCTAssertEqual(refused, FailureMessage(.savingBoard, error: DeckAPIError.permissionDenied), "for the sheet")
+        XCTAssertNil(app.errorMessage, "not in the sidebar or on the login screen")
+        XCTAssertNil(app.actionError, "and not in a banner as well")
         XCTAssertTrue(app.isLoggedIn)
     }
 
@@ -638,9 +645,9 @@ extension AppStateTests {
         let app = await makeSignedInApp()
         let before = StubURLProtocol.requests.count
 
-        let saved = await app.updateBoard(id: 1, title: "  ", color: "9C59B6")
+        let refused = await failure { try await app.updateBoard(id: 1, title: "  ", color: "9C59B6") }
 
-        XCTAssertFalse(saved)
+        XCTAssertNotNil(refused)
         XCTAssertEqual(StubURLProtocol.requests.count, before)
     }
 }
@@ -692,7 +699,7 @@ extension AppStateTests {
         await app.renameStack(boardId: 1, stackId: 10, title: "Renamed")
 
         XCTAssertEqual(app.window.stacks.map(\.title), ["S10", "S20"])
-        XCTAssertEqual(app.actionError, DeckAPIError.permissionDenied.localizedDescription)
+        XCTAssertEqual(app.actionError, FailureMessage(.renamingList, error: DeckAPIError.permissionDenied).text)
     }
 
     func testBlankOrUnchangedListTitleIsNotSent() async {
@@ -744,9 +751,8 @@ extension AppStateTests {
         let label = try XCTUnwrap(app.boards.first?.labels.first)
         let before = StubURLProtocol.requests.count
 
-        let saved = await app.updateLabel(label, boardId: 1, title: " Critical ", color: "9C59B6")
+        try await app.updateLabel(label, boardId: 1, title: " Critical ", color: "9C59B6")
 
-        XCTAssertTrue(saved)
         XCTAssertEqual(app.boards.first?.labels.map(\.title), ["Critical", "Later"])
         let sent = StubURLProtocol.requests.dropFirst(before)
         XCTAssertEqual(sent.map(\.line), [
@@ -773,17 +779,23 @@ extension AppStateTests {
         ])
     }
 
-    func testLabelFailuresGoToTheBanner() async throws {
+    func testLabelFailuresGoToTheBannerOrTheEditor() async throws {
         let app = await makeLabelledApp(failing: true)
         let label = try XCTUnwrap(app.boards.first?.labels.first)
         app.window.cardFilter.labelIds = [7]
 
         let deleted = await app.deleteLabel(label, boardId: 1)
-        let renamed = await app.updateLabel(label, boardId: 1, title: "Critical", color: "9C59B6")
 
         XCTAssertFalse(deleted)
-        XCTAssertFalse(renamed)
-        XCTAssertEqual(app.actionError, "Label is in use")
+        XCTAssertEqual(app.actionError, "Couldn't delete the label. The server said: “Label is in use”")
+
+        // Renaming has the label editor open, which shows the failure itself.
+        app.dismissAllBanners()
+        let renamed = await failure {
+            try await app.updateLabel(label, boardId: 1, title: "Critical", color: "9C59B6")
+        }
+        XCTAssertEqual(renamed?.text, "Couldn't save the label. The server said: “Label is in use”")
+        XCTAssertNil(app.actionError)
         XCTAssertEqual(app.window.cardFilter.labelIds, [7], "a label that wasn't deleted stays in the filter")
         XCTAssertEqual(app.boards.first?.labels.map(\.title), ["Urgent", "Later"])
     }
@@ -793,9 +805,9 @@ extension AppStateTests {
         let label = try XCTUnwrap(app.boards.first?.labels.first)
         let before = StubURLProtocol.requests.count
 
-        let saved = await app.updateLabel(label, boardId: 1, title: "  ", color: "9C59B6")
+        let refused = await failure { try await app.updateLabel(label, boardId: 1, title: "  ", color: "9C59B6") }
 
-        XCTAssertFalse(saved)
+        XCTAssertNotNil(refused)
         XCTAssertEqual(StubURLProtocol.requests.count, before)
     }
 }
@@ -862,7 +874,8 @@ extension AppStateTests {
 
         await app.window.restoreBoard(id: 3)
 
-        XCTAssertEqual(app.actionError, AppState.restoreUnsupportedMessage(deckVersion: "1.16.8"))
+        XCTAssertEqual(app.banners.newest?.title, "Couldn't restore the board.")
+        XCTAssertEqual(app.banners.newest?.detail, AppState.restoreUnsupportedMessage(deckVersion: "1.16.8"))
         XCTAssertEqual(app.deletedBoards.map(\.id), [3])
         XCTAssertEqual(app.window.selectedBoardId, 1)
     }
@@ -872,7 +885,7 @@ extension AppStateTests {
 
         await app.window.restoreBoard(id: 3)
 
-        XCTAssertEqual(app.actionError, DeckAPIError.permissionDenied.localizedDescription)
+        XCTAssertEqual(app.actionError, FailureMessage(.restoringBoard, error: DeckAPIError.permissionDenied).text)
     }
 
     func testRefreshMovesOffABoardDeletedInTheBrowser() async {
@@ -952,12 +965,14 @@ extension AppStateTests {
         let app = await makeCopyingApp()
         let before = StubURLProtocol.requests.count
 
-        let duplicated = await app.window.duplicateBoard(
-            id: 1,
-            options: BoardCopyOptions(title: " One (copy) ", withCards: true)
-        )
+        let refused = await failure {
+            try await app.window.duplicateBoard(
+                id: 1,
+                options: BoardCopyOptions(title: " One (copy) ", withCards: true)
+            )
+        }
 
-        XCTAssertTrue(duplicated, app.errorMessage ?? "")
+        XCTAssertNil(refused)
         XCTAssertEqual(app.window.selectedBoardId, 9)
         XCTAssertNil(app.boardCopyProgress, "progress cleared when done")
         let sent = StubURLProtocol.requests.dropFirst(before)
@@ -973,13 +988,12 @@ extension AppStateTests {
     func testFailedDuplicateIsDeletedAndExplained() async {
         let app = await makeCopyingApp(failLists: true)
 
-        let duplicated = await app.window.duplicateBoard(
-            id: 1,
-            options: BoardCopyOptions(title: "Copy", withCards: true)
-        )
+        let refused = await failure {
+            try await app.window.duplicateBoard(id: 1, options: BoardCopyOptions(title: "Copy", withCards: true))
+        }
 
-        XCTAssertFalse(duplicated)
-        XCTAssertNotNil(app.errorMessage, "shown in the sheet")
+        XCTAssertEqual(refused?.summary, "Couldn't duplicate the board.", "shown in the sheet")
+        XCTAssertNil(app.errorMessage)
         XCTAssertEqual(app.window.selectedBoardId, 1)
         XCTAssertNil(app.boardCopyProgress)
         XCTAssertEqual(
@@ -1025,7 +1039,10 @@ extension AppStateTests {
             cardId: 5
         )
         XCTAssertFalse(refused)
-        XCTAssertEqual(app.actionError, DeckAPIError.permissionDenied.localizedDescription)
+        XCTAssertEqual(
+            app.actionError,
+            FailureMessage(.restoringAttachment, error: DeckAPIError.permissionDenied).text
+        )
     }
 }
 

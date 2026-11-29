@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - CreateSheetFooter
 
 /// Reusable footer for "create something" sheets, combining:
-///   - an optional inline error message (from `AppState.errorMessage`)
+///   - an optional inline error message: the sheet's own, for the save it just tried (#214)
 ///   - a Cancel button (keyboard shortcut: Escape)
 ///   - a Create (or `actionTitle`) button with an in-flight spinner (keyboard shortcut: Return)
 ///
@@ -14,7 +14,8 @@ import SwiftUI
 /// ```swift
 /// CreateSheetFooter(
 ///     isDisabled: title.trimmingCharacters(in: .whitespaces).isEmpty,
-///     isSaving: $isSaving
+///     isSaving: $isSaving,
+///     error: saveError
 /// ) {
 ///     // called when Create is tapped or Return is pressed
 ///     save()
@@ -25,10 +26,6 @@ import SwiftUI
 /// ```
 struct CreateSheetFooter: View {
 
-    // MARK: - Dependencies
-
-    @EnvironmentObject private var appState: AppState
-
     // MARK: - Configuration
 
     /// When `true` the Create button is disabled (e.g. title field is empty).
@@ -37,6 +34,9 @@ struct CreateSheetFooter: View {
     /// Reflects whether an async save is in progress; the Create button shows a
     /// spinner and is disabled while `true`.
     @Binding var isSaving: Bool
+
+    /// Why the last save failed, if it did; shown above the buttons.
+    var error: String?
 
     /// The confirming button's title: "Create", or e.g. "Save" when editing.
     var actionTitle: LocalizedStringKey = "Create"
@@ -60,11 +60,14 @@ struct CreateSheetFooter: View {
 
     @ViewBuilder
     private var errorRow: some View {
-        if let err = appState.errorMessage {
-            Text(err)
+        if let error {
+            Text(error)
                 .font(.caption)
                 .foregroundStyle(.red)
-                .lineLimit(4)
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("sheet error")
         }
     }
 
@@ -101,7 +104,8 @@ struct CreateSheetFooter: View {
 
         CreateSheetFooter(
             isDisabled: false,
-            isSaving: $isSaving
+            isSaving: $isSaving,
+            error: "Couldn't create the board. The server had a problem (500). Try again in a moment."
         ) {
             isSaving = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isSaving = false }

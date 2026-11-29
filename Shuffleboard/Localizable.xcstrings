@@ -2,6 +2,9 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@" : {},
+    "%@ %@" : {
+      "comment" : "Two sentences: what failed (\"Couldn't save the card.\"), then why."
+    },
     "%@ (copy)" : {
       "comment" : "The title of a copy of a board"
     },
@@ -10,6 +13,7 @@
     },
     "%@ is no longer signed in to Shuffleboard. Sign in to it again, or choose another account." : {},
     "%@ on %@" : {},
+    "%@ was signed out, but the Keychain couldn't be updated, so the account may be back the next time Shuffleboard opens. If it is, sign out of it again." : {},
     "%@ will lose access to this board." : {},
     "%@ · due %@" : {},
     "%@ · was due %@" : {},
@@ -86,11 +90,58 @@
         }
       }
     },
+    "%lld files weren't attached: %@" : {
+      "comment" : "The list is the files' names, each in quotes.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file wasn't attached: %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files weren't attached: %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld/%lld" : {},
     "+%lld" : {},
     "A card needs a title." : {},
     "A card's title can be at most 255 characters long." : {},
     "A day before a card is due, and when it's due, for the cards Deck notifies you about." : {},
+    "A folder can't be attached to a card. Compress it first, then attach the archive." : {},
+    "A secure connection to the server couldn't be made. Its certificate may have expired or may not be trusted by this Mac." : {},
     "About Shuffleboard" : {},
     "Account" : {},
     "Account Menu" : {},
@@ -168,16 +219,8 @@
     "Copy Build Info" : {},
     "Copy cards" : {},
     "Copying… %lld of %lld" : {},
+    "Could Not Load Archived Cards" : {},
     "Could Not Load Lists" : {},
-    "Could not decode %@" : {
-      "comment" : "The context is English, e.g. \"stacks\""
-    },
-    "Could not decode %@: %@" : {
-      "comment" : "The context and detail are English, e.g. \"stacks\" and \"missing key 'id'\""
-    },
-    "Could not decode attachments response" : {},
-    "Could not decode boards response" : {},
-    "Could not download attachment" : {},
     "Could not load %lld attachments." : {
       "localizations" : {
         "en" : {
@@ -201,10 +244,55 @@
       }
     },
     "Could not load boards" : {},
-    "Could not save card: %@" : {},
+    "Couldn't add the label to the card." : {},
+    "Couldn't archive the board." : {},
+    "Couldn't archive the card." : {},
+    "Couldn't assign the card." : {},
+    "Couldn't change the sharing permissions." : {},
+    "Couldn't change whether the card is done." : {},
+    "Couldn't create the board." : {},
+    "Couldn't create the card." : {},
+    "Couldn't create the label." : {},
+    "Couldn't create the list." : {},
+    "Couldn't delete the board." : {},
+    "Couldn't delete the card." : {},
+    "Couldn't delete the comment." : {},
+    "Couldn't delete the label." : {},
+    "Couldn't delete the list." : {},
+    "Couldn't download “%@”." : {
+      "comment" : "The attachment's name is in quotes."
+    },
+    "Couldn't duplicate the board." : {},
     "Couldn't find that board. It may have been deleted, or it's no longer shared with you." : {},
     "Couldn't find that card. It may have been deleted, or its board is no longer shared with you." : {},
     "Couldn't find that list. It may have been deleted." : {},
+    "Couldn't load the archived cards." : {},
+    "Couldn't load the card's activity." : {},
+    "Couldn't load the card's attachments." : {},
+    "Couldn't load the card's comments." : {},
+    "Couldn't move the card." : {},
+    "Couldn't move the list." : {},
+    "Couldn't open the files you chose." : {},
+    "Couldn't post the comment." : {},
+    "Couldn't refresh your boards." : {},
+    "Couldn't remove the attachment." : {},
+    "Couldn't remove the label from the card." : {},
+    "Couldn't rename the list." : {},
+    "Couldn't restore the attachment." : {},
+    "Couldn't restore the board." : {},
+    "Couldn't save the board." : {},
+    "Couldn't save the card." : {},
+    "Couldn't save the comment." : {},
+    "Couldn't save the label." : {},
+    "Couldn't search for people to share with." : {},
+    "Couldn't share the board." : {},
+    "Couldn't stop sharing the board." : {},
+    "Couldn't unarchive the board." : {},
+    "Couldn't unarchive the card." : {},
+    "Couldn't unassign the card." : {},
+    "Couldn't upload “%@”." : {
+      "comment" : "The file's name is in quotes."
+    },
     "Create" : {},
     "Create a new board" : {},
     "Credentials are stored securely in the Keychain.\nShuffleboard is an unofficial client, not affiliated with Nextcloud." : {},
@@ -224,7 +312,7 @@
     "Delete…" : {},
     "Description" : {},
     "Dismiss" : {},
-    "Dismiss Error" : {},
+    "Dismiss All" : {},
     "Done" : {
       "comment" : "A card's state, and the button that closes a sheet"
     },
@@ -322,8 +410,11 @@
     "Hide recently deleted boards" : {},
     "Hide the card from the board; restore it from Archived Cards" : {},
     "Include Done Cards" : {},
-    "Invalid URL" : {},
     "Invalid response" : {},
+    "It no longer exists on the server. Refresh to see what's there now." : {},
+    "It was changed somewhere else in the meantime. Refresh, then try again." : {},
+    "It's larger than the server accepts." : {},
+    "It's locked on the server at the moment. Try again in a moment." : {},
     "Keychain delete failed: %d" : {},
     "Keychain save failed: %d" : {},
     "Label name" : {},
@@ -373,7 +464,6 @@
     "No description" : {},
     "No matches" : {},
     "No matching cards" : {},
-    "Not modified" : {},
     "Notifications" : {},
     "Only people with manage rights can remove shares" : {},
     "Only this board's cards." : {},
@@ -395,7 +485,6 @@
     "Owner" : {},
     "People to mention" : {},
     "People with access" : {},
-    "Permission denied" : {},
     "Preview" : {},
     "Preview sheet" : {},
     "Previous Board" : {},
@@ -488,7 +577,8 @@
     },
     "Sign-in timed out. Complete sign-in in the browser and try again." : {},
     "Signed in as %@" : {},
-    "Signed out of %@: %@" : {},
+    "Signed out of %@." : {},
+    "Something went wrong." : {},
     "Start" : {},
     "Starts %@" : {
       "comment" : "A card's start date"
@@ -504,10 +594,36 @@
     "The comment will be permanently deleted." : {},
     "The list to add the card to. Without one, it goes in the board's first list." : {},
     "The server can't be reached, so this card can't be changed until it can." : {},
+    "The server can't be reached. Check your connection and the server's address." : {},
     "The server couldn't do that: %@" : {},
+    "The server had a problem (%lld). Try again in a moment." : {
+      "comment" : "The number is the HTTP status, for bug reports."
+    },
+    "The server has run out of storage space. Free some space or ask its administrator." : {},
+    "The server is getting too many requests. Wait a moment, then try again." : {},
+    "The server isn't available at the moment (%lld). It may be down for maintenance." : {
+      "comment" : "The number is the HTTP status, for bug reports."
+    },
     "The server no longer accepts the sign-in for %@: it may have been revoked. Open Shuffleboard and sign in again." : {},
+    "The server refused the request (%lld)." : {
+      "comment" : "The number is the HTTP status, for bug reports."
+    },
+    "The server said: “%@”" : {
+      "comment" : "The server's own explanation, often in English, is in quotes."
+    },
+    "The server sent a reply the app couldn't read (%@)." : {
+      "comment" : "In brackets, in English for bug reports, what was being read, e.g. \"stacks\"."
+    },
+    "The server sent a reply the app couldn't read (%@: %@)." : {
+      "comment" : "In brackets, in English for bug reports, what was being read and what was wrong with it."
+    },
+    "The server sent a reply the app couldn't read. Try again in a moment." : {},
+    "The server sent a reply the app didn't expect. Try again in a moment." : {},
+    "The server took too long to answer. Try again in a moment." : {},
+    "The server's address isn't valid. Sign out and sign in again with the right address." : {},
     "The start date is after the due date." : {},
     "They will lose access to this board." : {},
+    "This Mac isn't connected to the internet." : {},
     "This board's lists haven't been saved on this Mac yet, so they can't be shown until the server can be reached." : {},
     "This card will be deleted. You can restore it from Deck in your browser for a limited time." : {
       "comment" : "Confirming deleting the card that is open."
@@ -523,7 +639,6 @@
     "Unknown" : {
       "comment" : "A share with no name\nNo version or build number"
     },
-    "Unknown error" : {},
     "Updates" : {},
     "Updates are checked once a day. Automatic installs happen when you quit." : {},
     "User" : {},
@@ -536,6 +651,7 @@
     "You can see who has access. Only people with share rights can change it." : {},
     "You can't remove your own access here" : {},
     "You don't have permission to do that on this board." : {},
+    "You don't have permission to do that. The board's owner can change what you can do." : {},
     "You're not signed in. Open Shuffleboard and sign in, then try again." : {},
     "You're offline. Connect to the internet and try again." : {},
     "You're offline. Editing is off until the connection is back." : {},
@@ -544,6 +660,10 @@
     },
     "Your Nextcloud session has ended: the app password may have been revoked. Please sign in again." : {},
     "https://your-nextcloud.com" : {},
+    "macOS didn't let Shuffleboard read what you chose. Try Add File… again." : {},
+    "“%@”" : {
+      "comment" : "A file's name in quotes, in a list of them."
+    },
     "“%@” and all its cards will be deleted. You can restore it from Deck in your browser for a limited time." : {
       "comment" : "Confirming deleting a list; the list's title is in quotes."
     },

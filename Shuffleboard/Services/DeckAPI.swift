@@ -184,7 +184,7 @@ final class DeckAPI: Sendable {
         if let ocs = try? decoder.decode(OCSEnvelope.self, from: data) {
             return Tagged(value: ocs.ocs.data, etag: etag)
         }
-        throw DeckAPIError.badRequest(String(localized: "Could not decode boards response"))
+        throw DeckAPIError.undecodable("boards")
     }
 
     private struct OCSBoardsWrapper: Decodable {
@@ -745,7 +745,7 @@ extension DeckAPI {
         }
         let (data, _) = try await performRequest(url: url, method: "GET")
         guard let attachments = decodeAttachments(from: data) else {
-            throw DeckAPIError.badRequest(String(localized: "Could not decode attachments response"))
+            throw DeckAPIError.undecodable("attachments")
         }
         return attachments
     }
@@ -1058,46 +1058,22 @@ private struct LabelRequest: Encodable {
     let color: String
 }
 
-enum DeckAPIError: LocalizedError {
+enum DeckAPIError: LocalizedError, Equatable {
     case invalidURL
     case invalidResponse
     case notModified
+    /// The server refused the request and said why; the message is the server's own.
     case badRequest(String)
     /// The app password was rejected: revoked from Nextcloud's security settings, or expired.
     case unauthorized
     case permissionDenied
     case httpStatus(Int)
+    /// A response that couldn't be decoded. The first value names what was read, and the second says what was wrong;
+    /// both are developer English (e.g. "stacks", "missing key 'id'"), for bug reports.
+    case undecodable(String, String? = nil)
 
-    /// A response that couldn't be decoded. `context` names what was read, and `detail` says what was wrong; both are
-    /// developer English (e.g. "stacks", "missing key 'id'"), for bug reports.
-    static func undecodable(_ context: String, _ detail: String? = nil) -> Self {
-        guard let detail else {
-            return .badRequest(String(
-                localized: "Could not decode \(context)",
-                comment: "The context is English, e.g. \"stacks\""
-            ))
-        }
-        return .badRequest(String(
-            localized: "Could not decode \(context): \(detail)",
-            comment: "The context and detail are English, e.g. \"stacks\" and \"missing key 'id'\""
-        ))
-    }
-
-    private static var sessionEndedMessage: String {
-        String(localized: """
-        Your Nextcloud session has ended: the app password may have been revoked. Please sign in again.
-        """)
-    }
-
+    /// Why the request failed, as a sentence; see `FailureReason`, which has all the wording (#214).
     var errorDescription: String? {
-        switch self {
-        case .invalidURL: String(localized: "Invalid URL")
-        case .invalidResponse: String(localized: "Invalid response")
-        case .notModified: String(localized: "Not modified")
-        case let .badRequest(msg): msg // The server's message, or what couldn't be decoded.
-        case .unauthorized: Self.sessionEndedMessage
-        case .permissionDenied: String(localized: "Permission denied")
-        case let .httpStatus(code): String(localized: "HTTP \(code)", comment: "An HTTP status code, e.g. HTTP 500")
-        }
+        FailureReason.text(for: self)
     }
 }

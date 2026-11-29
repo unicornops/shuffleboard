@@ -13,6 +13,7 @@
 		A10000000000000000000003 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AppState.swift */; };
 		A10000000000000000000046 /* BoardWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* BoardWindow.swift */; };
 		A10000000000000000000050 /* AppState+Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* AppState+Refresh.swift */; };
+		A10000000000000000000073 /* AppState+Errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000073 /* AppState+Errors.swift */; };
 		A10000000000000000000004 /* Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* Board.swift */; };
 		A10000000000000000000005 /* Stack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Stack.swift */; };
 		A10000000000000000000006 /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* Card.swift */; };
@@ -64,6 +65,9 @@
 		B10000000000000000000068 /* ColorContrastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000068 /* ColorContrastTests.swift */; };
 		A10000000000000000000036 /* CardFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* CardFilter.swift */; };
 		A10000000000000000000061 /* ConnectionProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* ConnectionProblem.swift */; };
+		A10000000000000000000072 /* ArchivedCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* ArchivedCards.swift */; };
+		A10000000000000000000071 /* BannerQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* BannerQueue.swift */; };
+		A10000000000000000000070 /* ErrorReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* ErrorReporting.swift */; };
 		A10000000000000000000045 /* CardNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* CardNavigation.swift */; };
 		A1000000000000000000004B /* CardReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004B /* CardReminders.swift */; };
 		A10000000000000000000049 /* BoardCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* BoardCards.swift */; };
@@ -74,6 +78,7 @@
 		B1000000000000000000000E /* CardSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000000000000000000000E /* CardSearchTests.swift */; };
 		B10000000000000000000010 /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000010 /* SettingsTests.swift */; };
 		B10000000000000000000061 /* OfflineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000061 /* OfflineTests.swift */; };
+		B10000000000000000000070 /* ErrorReportingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000070 /* ErrorReportingTests.swift */; };
 		B10000000000000000000063 /* WindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000063 /* WindowTests.swift */; };
 		B10000000000000000000062 /* CardActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000062 /* CardActivityTests.swift */; };
 		B10000000000000000000060 /* MentionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000060 /* MentionsTests.swift */; };
@@ -129,6 +134,7 @@
 		A20000000000000000000003 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		A20000000000000000000046 /* BoardWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardWindow.swift; sourceTree = "<group>"; };
 		A20000000000000000000050 /* AppState+Refresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+Refresh.swift"; sourceTree = "<group>"; };
+		A20000000000000000000073 /* AppState+Errors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+Errors.swift"; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Board.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* Stack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stack.swift; sourceTree = "<group>"; };
 		A20000000000000000000006 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
@@ -182,6 +188,9 @@
 		B20000000000000000000068 /* ColorContrastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorContrastTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000036 /* CardFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFilter.swift; sourceTree = "<group>"; };
 		A20000000000000000000061 /* ConnectionProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProblem.swift; sourceTree = "<group>"; };
+		A20000000000000000000072 /* ArchivedCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedCards.swift; sourceTree = "<group>"; };
+		A20000000000000000000071 /* BannerQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerQueue.swift; sourceTree = "<group>"; };
+		A20000000000000000000070 /* ErrorReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReporting.swift; sourceTree = "<group>"; };
 		A20000000000000000000045 /* CardNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardNavigation.swift; sourceTree = "<group>"; };
 		A2000000000000000000004B /* CardReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardReminders.swift; sourceTree = "<group>"; };
 		A20000000000000000000049 /* BoardCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardCards.swift; sourceTree = "<group>"; };
@@ -192,6 +201,7 @@
 		B2000000000000000000000E /* CardSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardSearchTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000010 /* SettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000061 /* OfflineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000070 /* ErrorReportingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReportingTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000063 /* WindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000062 /* CardActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardActivityTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000060 /* MentionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentionsTests.swift; sourceTree = "<group>"; };
@@ -268,6 +278,7 @@
 				A20000000000000000000003 /* AppState.swift */,
 				A20000000000000000000046 /* BoardWindow.swift */,
 				A20000000000000000000050 /* AppState+Refresh.swift */,
+				A20000000000000000000073 /* AppState+Errors.swift */,
 				A40000000000000000000004 /* Models */,
 				A40000000000000000000005 /* Services */,
 				A40000000000000000000006 /* Views */,
@@ -305,6 +316,9 @@
 				A20000000000000000000034 /* Markdown.swift */,
 				A20000000000000000000036 /* CardFilter.swift */,
 				A20000000000000000000061 /* ConnectionProblem.swift */,
+				A20000000000000000000072 /* ArchivedCards.swift */,
+				A20000000000000000000071 /* BannerQueue.swift */,
+				A20000000000000000000070 /* ErrorReporting.swift */,
 				A20000000000000000000045 /* CardNavigation.swift */,
 				A2000000000000000000004B /* CardReminders.swift */,
 				A20000000000000000000049 /* BoardCards.swift */,
@@ -400,6 +414,7 @@
 				B2000000000000000000000E /* CardSearchTests.swift */,
 				B20000000000000000000010 /* SettingsTests.swift */,
 				B20000000000000000000061 /* OfflineTests.swift */,
+				B20000000000000000000070 /* ErrorReportingTests.swift */,
 				B20000000000000000000063 /* WindowTests.swift */,
 				B20000000000000000000062 /* CardActivityTests.swift */,
 				B20000000000000000000060 /* MentionsTests.swift */,
@@ -587,6 +602,7 @@
 				A10000000000000000000003 /* AppState.swift in Sources */,
 				A10000000000000000000046 /* BoardWindow.swift in Sources */,
 				A10000000000000000000050 /* AppState+Refresh.swift in Sources */,
+				A10000000000000000000073 /* AppState+Errors.swift in Sources */,
 				A10000000000000000000004 /* Board.swift in Sources */,
 				A10000000000000000000005 /* Stack.swift in Sources */,
 				A10000000000000000000006 /* Card.swift in Sources */,
@@ -597,6 +613,9 @@
 				A10000000000000000000034 /* Markdown.swift in Sources */,
 				A10000000000000000000036 /* CardFilter.swift in Sources */,
 				A10000000000000000000061 /* ConnectionProblem.swift in Sources */,
+				A10000000000000000000072 /* ArchivedCards.swift in Sources */,
+				A10000000000000000000071 /* BannerQueue.swift in Sources */,
+				A10000000000000000000070 /* ErrorReporting.swift in Sources */,
 				A10000000000000000000045 /* CardNavigation.swift in Sources */,
 				A1000000000000000000004B /* CardReminders.swift in Sources */,
 				A10000000000000000000049 /* BoardCards.swift in Sources */,
@@ -664,6 +683,7 @@
 				B1000000000000000000000E /* CardSearchTests.swift in Sources */,
 				B10000000000000000000010 /* SettingsTests.swift in Sources */,
 				B10000000000000000000061 /* OfflineTests.swift in Sources */,
+				B10000000000000000000070 /* ErrorReportingTests.swift in Sources */,
 				B10000000000000000000063 /* WindowTests.swift in Sources */,
 				B10000000000000000000062 /* CardActivityTests.swift in Sources */,
 				B10000000000000000000060 /* MentionsTests.swift in Sources */,

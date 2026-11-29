@@ -132,10 +132,11 @@ final class BoardWindow: ObservableObject {
     }
 
     /// Copies a board and opens the copy; see `AppState.duplicateBoard`.
-    func duplicateBoard(id: Int, options: BoardCopyOptions) async -> Bool {
-        guard let copyId = await app.duplicateBoard(id: id, options: options) else { return false }
-        selectedBoardId = copyId
-        return true
+    /// Throws a `FailureMessage` for the sheet to show.
+    func duplicateBoard(id: Int, options: BoardCopyOptions) async throws {
+        if let copyId = try await app.duplicateBoard(id: id, options: options) {
+            selectedBoardId = copyId
+        }
     }
 
     // MARK: - Searching all boards (#158)

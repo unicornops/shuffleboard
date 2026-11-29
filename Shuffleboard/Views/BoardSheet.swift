@@ -10,6 +10,7 @@ struct BoardSheet: View {
     @State private var title: String
     @State private var color: String
     @State private var isSaving = false
+    @State private var saveError: String?
 
     init(board: Board? = nil, onDismiss: @escaping () -> Void) {
         self.board = board
@@ -38,6 +39,7 @@ struct BoardSheet: View {
             CreateSheetFooter(
                 isDisabled: title.trimmingCharacters(in: .whitespaces).isEmpty,
                 isSaving: $isSaving,
+                error: saveError,
                 actionTitle: board == nil ? "Create" : "Save"
             ) {
                 save()
@@ -48,28 +50,25 @@ struct BoardSheet: View {
         }
         .padding(24)
         .frame(width: 320)
-        .onAppear {
-            appState.errorMessage = nil
-        }
     }
 
     private func save() {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !isSaving else { return }
         isSaving = true
-        appState.errorMessage = nil
-        Task {
-            let success = if let board {
-                await appState.updateBoard(id: board.id, title: t, color: color)
-            } else {
-                await appState.createBoard(title: t, color: color)
-            }
-            await MainActor.run {
-                isSaving = false
-                if success {
-                    dismiss()
-                    onDismiss()
+        saveError = nil
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                if let board {
+                    try await appState.updateBoard(id: board.id, title: t, color: color)
+                } else {
+                    try await appState.createBoard(title: t, color: color)
                 }
+                dismiss()
+                onDismiss()
+            } catch {
+                saveError = error.localizedDescription
             }
         }
     }
@@ -87,6 +86,7 @@ struct DuplicateBoardSheet: View {
     @State private var title: String
     @State private var withCards = true
     @State private var isSaving = false
+    @State private var saveError: String?
 
     init(board: Board, onDismiss: @escaping () -> Void) {
         self.board = board
@@ -134,6 +134,7 @@ struct DuplicateBoardSheet: View {
             CreateSheetFooter(
                 isDisabled: title.trimmingCharacters(in: .whitespaces).isEmpty,
                 isSaving: $isSaving,
+                error: saveError,
                 actionTitle: "Duplicate"
             ) {
                 save()
@@ -145,24 +146,21 @@ struct DuplicateBoardSheet: View {
         }
         .padding(24)
         .frame(width: 360)
-        .onAppear {
-            appState.errorMessage = nil
-        }
     }
 
     private func save() {
         guard !isSaving else { return }
         isSaving = true
-        appState.errorMessage = nil
+        saveError = nil
         let options = BoardCopyOptions(title: title, withCards: withCards)
-        Task {
-            let success = await window.duplicateBoard(id: board.id, options: options)
-            await MainActor.run {
-                isSaving = false
-                if success {
-                    dismiss()
-                    onDismiss()
-                }
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                try await window.duplicateBoard(id: board.id, options: options)
+                dismiss()
+                onDismiss()
+            } catch {
+                saveError = error.localizedDescription
             }
         }
     }
