@@ -118,45 +118,69 @@ final class AppState: ObservableObject {
     private var loginTask: Task<Void, Never>?
     /// Identifies the current sign-in attempt, so a cancelled one can't change the state of a newer one.
     private var loginAttempt = 0
+    /// The browser sign-in being waited for (#215): which server, and the page to sign in on.
+    @Published private(set) var pendingSignIn: PendingSignIn?
+    /// How often to ask the server whether the browser sign-in is done; tests shorten it.
+    var loginPollInterval: TimeInterval = 2
 
     /// Starts signing in via the browser (Login Flow v2). Supports 2FA: the user completes login and 2FA
     /// in the browser while the app waits. `cancelLogin()` stops waiting.
-    func startBrowserLogin(serverURL: URL) {
+    func startBrowserLogin(_ server: ServerAddress) {
         loginTask?.cancel()
-        loginTask = Task { await loginWithBrowser(serverURL: serverURL) }
+        loginTask = Task { await loginWithBrowser(server) }
     }
 
-    /// Stops waiting for a browser sign-in started with `startBrowserLogin(serverURL:)`.
+    /// Stops waiting for a browser sign-in started with `startBrowserLogin(_:)`.
     func cancelLogin() {
         loginTask?.cancel()
         loginTask = nil
         loginAttempt += 1
         isLoading = false
+        pendingSignIn = nil
+    }
+
+    /// Opens the sign-in page in the browser again, for when its tab was closed (#215). The page's address came
+    /// from the server, and only web addresses are ever opened.
+    func reopenSignInPage() {
+        guard let url = pendingSignIn?.pageURL, LinkPolicy.allows(url) else { return }
+        openURL(url)
     }
 
     /// Sign in via browser (Login Flow v2). Supports 2FA — user completes login and 2FA in the browser.
-    func loginWithBrowser(serverURL: URL) async {
+    /// A failure is explained in `errorMessage` (#215) and read out to VoiceOver.
+    func loginWithBrowser(_ server: ServerAddress) async {
         loginAttempt += 1
         let attempt = loginAttempt
         isLoading = true
         errorMessage = nil
+        pendingSignIn = PendingSignIn(server: server.displayName)
         defer {
             if attempt == loginAttempt {
                 isLoading = false
+                pendingSignIn = nil
             }
         }
+        let open = openURL
         do {
             let (url, loginName, appPassword) = try await NextcloudAuth.loginWithBrowser(
-                serverURL: serverURL,
+                server: server,
                 session: session,
-                openURL: openURL
+                pollInterval: loginPollInterval,
+                openURL: { [weak self] url in
+                    if let self, attempt == loginAttempt {
+                        pendingSignIn?.pageURL = url
+                    }
+                    open(url)
+                }
             )
             try Task.checkCancellation()
             try await finishSignIn(Credentials(serverURL: url, username: loginName, appPassword: appPassword))
         } catch {
             // Cancelled by the user: either `CancellationError` or a request torn down mid-flight.
-            guard !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled, !FailureReason.isCancellation(error) else { return }
+            let message = FailureReason.text(for: error)
+            errorMessage = message
+            announce(message)
         }
     }
 
@@ -1681,4 +1705,14 @@ extension AppState {
     private func setStacks(_ stacks: [Stack], of boardId: Int) {
         updateLists(of: boardId, newStacks: true) { $0.stacks = stacks }
     }
+}
+
+// MARK: - PendingSignIn
+
+/// A browser sign-in the app is waiting for (#215).
+struct PendingSignIn: Equatable, Sendable {
+    /// The server being signed in to, as shown: `cloud.example/nextcloud`.
+    let server: String
+    /// The page to sign in on, once the server has said where it is.
+    var pageURL: URL?
 }

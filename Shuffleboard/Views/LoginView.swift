@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct LoginView: View {
@@ -5,16 +6,27 @@ struct LoginView: View {
     @State private var serverInput = ""
     @FocusState private var serverFieldFocused: Bool
 
-    private var serverURL: URL? {
-        var s = serverInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !s.hasPrefix("http") {
-            s = "https://" + s
+    /// The address typed, read by `ServerAddress` (#215): HTTPS only, cut back to the server if a page was pasted.
+    private var parsedAddress: Result<ServerAddress, ServerAddressError> {
+        ServerAddress.parse(serverInput)
+    }
+
+    private var serverAddress: ServerAddress? {
+        try? parsedAddress.get()
+    }
+
+    /// What to say under the field: why the address can't be used, or that `http://` will be HTTPS.
+    private var addressNote: String? {
+        switch parsedAddress {
+        case let .failure(error):
+            error.hint
+
+        case let .success(address) where address.upgradedFromHTTP:
+            String(localized: "Shuffleboard only connects over HTTPS, so it will use https://\(address.displayName).")
+
+        case .success:
+            nil
         }
-        // Require HTTPS for security (App Store and best practice).
-        if s.hasPrefix("http://") {
-            s = "https://" + s.dropFirst(7)
-        }
-        return URL(string: s)
     }
 
     var body: some View {
@@ -50,14 +62,19 @@ struct LoginView: View {
                         .textContentType(.URL)
                         .focused($serverFieldFocused)
                         .onSubmit { signIn() }
+                        .accessibilityIdentifier("server address")
+                    if let addressNote {
+                        Text(addressNote)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("server address note")
+                    }
                 }
                 .frame(width: 320)
 
                 if let msg = appState.errorMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
+                    errorMessage(msg)
                 }
 
                 Button {
@@ -75,7 +92,8 @@ struct LoginView: View {
                     .frame(width: 320, height: 36)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(appState.isLoading || serverURL == nil)
+                .disabled(appState.isLoading || serverAddress == nil)
+                .accessibilityIdentifier("sign in")
                 .keyboardShortcut(.return, modifiers: .command)
 
                 if appState.isLoggedIn, !appState.isLoading {
@@ -85,18 +103,8 @@ struct LoginView: View {
                     .keyboardShortcut(.cancelAction)
                 }
 
-                if appState.isLoading {
-                    VStack(spacing: 8) {
-                        Text("Finish signing in in your browser, then come back here.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("Cancel") {
-                            appState.cancelLogin()
-                        }
-                        .keyboardShortcut(.cancelAction)
-                    }
-                    .frame(maxWidth: 320)
+                if appState.isLoading, let pending = appState.pendingSignIn {
+                    waiting(for: pending)
                 }
             }
             .padding(40)
@@ -121,9 +129,55 @@ struct LoginView: View {
         }
     }
 
+    /// Why signing in didn't work, in body text with a warning sign rather than as small red text (#215). AppState
+    /// reads it out to VoiceOver when it appears.
+    private func errorMessage(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .accessibilityHidden(true)
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("sign-in error")
+        }
+        .font(.callout)
+        .frame(width: 320, alignment: .leading)
+    }
+
+    /// While the browser sign-in is under way: which server, and the sign-in page again in case its tab was closed.
+    private func waiting(for pending: PendingSignIn) -> some View {
+        VStack(spacing: 8) {
+            Text("Finish signing in to \(pending.server) in your browser, then come back here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let pageURL = pending.pageURL {
+                HStack(spacing: 12) {
+                    Button("Open the Sign-In Page Again") {
+                        appState.reopenSignInPage()
+                    }
+                    Button("Copy Link") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(pageURL.absoluteString, forType: .string)
+                    }
+                    .help("Copy the sign-in page's address, to open it in another browser")
+                }
+                .buttonStyle(.link)
+                .controlSize(.small)
+            }
+            Button("Cancel") {
+                appState.cancelLogin()
+            }
+            .keyboardShortcut(.cancelAction)
+        }
+        .frame(maxWidth: 320)
+    }
+
     private func signIn() {
-        guard let url = serverURL else { return }
-        appState.startBrowserLogin(serverURL: url)
+        guard let address = serverAddress, !appState.isLoading else { return }
+        appState.startBrowserLogin(address)
     }
 }
 

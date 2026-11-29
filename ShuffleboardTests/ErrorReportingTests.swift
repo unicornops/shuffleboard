@@ -120,6 +120,40 @@ final class ErrorReportingTests: XCTestCase {
         }
     }
 
+    /// One of every `AuthError` (#215); as with `everyAPIError`, a new case doesn't compile until it's added here.
+    private static var everyAuthError: [AuthError] {
+        let samples: [AuthError] = [
+            .cannotReach(server: "cloud.example"), .needsHTTPS(address: "https://cloud.example"),
+            .untrustedCertificate(server: "cloud.example"), .certificateOutOfDate(server: "cloud.example"),
+            .secureConnectionFailed(server: "cloud.example"), .notNextcloud(server: "cloud.example"),
+            .notInstalled, .maintenance, .loginFlowUnavailable(version: "31.0.4"), .loginFlowUnavailable(version: nil),
+            .unexpectedReply, .refused("Access forbidden"), .timedOut,
+        ] + [400, 403, 404, 418, 429, 500, 503].flatMap { [AuthError.serverStatus($0), .refusedWithStatus($0)] }
+            + otherErrors.compactMap { $0 as? URLError }.map(AuthError.network)
+        for sample in samples {
+            switch sample {
+            case .cannotReach, .needsHTTPS, .untrustedCertificate, .certificateOutOfDate, .secureConnectionFailed,
+                 .network, .notNextcloud, .notInstalled, .maintenance, .loginFlowUnavailable, .serverStatus,
+                 .unexpectedReply, .refused, .refusedWithStatus, .timedOut:
+                continue
+            }
+        }
+        return samples
+    }
+
+    func testNoSignInMessageIsOnlyAStatusOrInvalidResponse() {
+        let texts = Self.everyAuthError.map(FailureReason.text(for:))
+        for (error, text) in zip(Self.everyAuthError, texts) {
+            XCTAssertFalse(Self.isTerse(text), "\(error): \(text)")
+            XCTAssertEqual(error.localizedDescription, text, "AuthError describes itself the same way")
+            XCTAssertGreaterThan(text.split(separator: " ").count, 3, "\(error) isn't a sentence: \(text)")
+            XCTAssertTrue(text.hasSuffix(".") || text.hasSuffix("”"), "\(error): \(text)")
+        }
+        for error in [AuthError.cannotReach(server: "cloud.example"), .untrustedCertificate(server: "cloud.example")] {
+            XCTAssertTrue(error.localizedDescription.contains("cloud.example"), "\(error) doesn't name the server")
+        }
+    }
+
     func testEveryActionHasItsOwnSentence() {
         let summaries = ErrorContext.allCases.map(\.summary)
         XCTAssertEqual(Set(summaries).count, summaries.count, "two actions share a sentence")

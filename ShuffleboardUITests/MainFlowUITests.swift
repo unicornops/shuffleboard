@@ -681,6 +681,31 @@ final class MainFlowUITests: XCTestCase {
 
     // MARK: - Accounts
 
+    /// The sign-in screen checks the address before it can be used, and explains a failure rather than showing a
+    /// status (#215). Port 1 of the test server's host has nothing listening.
+    func testTheSignInScreenChecksTheAddressAndExplainsAFailure() async throws {
+        try await app.launch(on: server, as: [])
+        let signIn = app.find(.button, "Sign In with Browser").waitToAppear("Sign-in screen not shown")
+        XCTAssertFalse(signIn.isEnabled, "Sign In enabled without an address")
+
+        let field = app.find(.textField, "server address").waitToAppear("No server address field")
+        field.replaceText(with: "rob:secret@\(server.url.host ?? "localhost")")
+        app.element("server address note").waitToAppear("No hint for an address with a password in it")
+        XCTAssertFalse(signIn.isEnabled, "Sign In enabled for an address with a password in it")
+
+        let address = "\(server.url.host ?? "localhost"):1"
+        field.replaceText(with: address)
+        XCTAssertFalse(app.element("server address note").exists, "A hint for an address that's fine")
+        XCTAssertTrue(signIn.isEnabled, "Sign In disabled for \(address)")
+        signIn.click()
+
+        let error = app.element("sign-in error").waitToAppear("No explanation when nothing answers at \(address)")
+        let text = [error.label, error.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(text.contains(address), "The explanation doesn't name \(address): \(text)")
+        XCTAssertFalse(text.contains("Invalid response"), text)
+        XCTAssertTrue(signIn.isEnabled, "Can't try again after a failure")
+    }
+
     func testSwitchingAccountsAndSigningOut() async throws {
         let board = try await makeBoard()
         let bob = try await server.client(for: UITestServer.bob)

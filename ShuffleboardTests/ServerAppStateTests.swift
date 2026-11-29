@@ -47,7 +47,7 @@ final class ServerAppStateTests: XCTestCase {
         })
         XCTAssertTrue(app.showingLogin)
 
-        app.startBrowserLogin(serverURL: server.url)
+        try app.startBrowserLogin(ServerAddress.parse(server.url.absoluteString).get())
         await waitUntil(timeout: 60) {
             app.isLoggedIn || app.errorMessage != nil || browserError.withLock { $0 } != nil
         }
@@ -68,6 +68,32 @@ final class ServerAppStateTests: XCTestCase {
         await waitUntil(timeout: 10) { !app.isLoading }
         XCTAssertNil(app.errorMessage)
         try await app.signOutAndCheckRevoked(on: server, store: store)
+    }
+
+    /// What a failed sign-in reads (#215): the real server's `status.php`, at its root or in its sub-folder, and an
+    /// address in the wrong folder, which is explained rather than shown as a status.
+    func testAWrongFolderIsExplainedFromTheServersStatus() async throws {
+        let server = try XCTUnwrap(server)
+        let status = await ServerStatus.read(at: server.url, session: session)
+        XCTAssertEqual(status?.installed, true, "status.php not read at \(server.url)")
+        XCTAssertEqual(status?.maintenance, false)
+        XCTAssertNotNil(status?.version)
+        let wrongFolder = server.url.appendingPathComponent("not-here")
+        let nothing = await ServerStatus.read(at: wrongFolder, session: session)
+        XCTAssertNil(nothing, "\(wrongFolder) taken for a server")
+
+        let address = try ServerAddress.parse(wrongFolder.absoluteString).get()
+        do {
+            _ = try await NextcloudAuth.loginWithBrowser(
+                server: address,
+                session: session,
+                timeout: 5,
+                openURL: { _ in }
+            )
+            XCTFail("Signed in at \(wrongFolder)")
+        } catch {
+            XCTAssertEqual(error as? AuthError, .notNextcloud(server: address.server), "\(error)")
+        }
     }
 
     // MARK: - Boards, lists and cards

@@ -198,6 +198,9 @@ enum FailureReason {
         if let error = error as? DeckAPIError {
             return text(for: error)
         }
+        if let error = error as? AuthError {
+            return text(for: error)
+        }
         if let error = error as? URLError {
             return text(for: error)
         }
@@ -235,6 +238,107 @@ enum FailureReason {
 
         case let .httpStatus(status):
             text(forStatus: status)
+        }
+    }
+
+    /// Why signing in didn't work (#215), saying what to check.
+    static func text(for error: AuthError) -> String {
+        switch error {
+        case let .cannotReach(server):
+            String(localized: "Couldn't reach \(server). Check the address and your connection.")
+
+        case let .needsHTTPS(address):
+            String(localized: """
+            Shuffleboard needs HTTPS, but the server didn't answer at \(address). Check that it accepts HTTPS \
+            connections, or ask its administrator to turn HTTPS on.
+            """)
+
+        case let .untrustedCertificate(server):
+            String(localized: """
+            This Mac doesn't trust the certificate of \(server). Shuffleboard only connects over trusted HTTPS. If \
+            the server's certificate comes from your own certificate authority, add that authority in Keychain \
+            Access and set it to Always Trust, then try again.
+            """)
+
+        case let .certificateOutOfDate(server):
+            String(localized: """
+            The certificate of \(server) has expired or isn't valid yet. Check that this Mac's date and time are \
+            right; if they are, the server's administrator needs to renew the certificate.
+            """)
+
+        case let .secureConnectionFailed(server):
+            String(localized: """
+            A secure connection to \(server) couldn't be made. Shuffleboard only connects over HTTPS, so check \
+            that the server accepts HTTPS at this address.
+            """)
+
+        case let .network(error):
+            text(for: error)
+
+        default:
+            serverText(for: error)
+        }
+    }
+
+    /// Why signing in didn't work, when the server answered.
+    private static func serverText(for error: AuthError) -> String {
+        switch error {
+        case let .notNextcloud(server):
+            String(localized: """
+            No Nextcloud server was found at this address. If yours is in a sub-folder, include it, for example \
+            \(server)/nextcloud.
+            """)
+
+        case .notInstalled:
+            String(localized: """
+            The server at this address hasn't been set up yet. Finish setting it up in a browser, then try again.
+            """)
+
+        case .maintenance:
+            String(localized: "The server is in maintenance mode. Try again later.")
+
+        case let .loginFlowUnavailable(version?):
+            String(
+                localized: """
+                The server (version \(version)) didn't offer the browser sign-in that Shuffleboard uses (Login \
+                Flow v2). It may be too old, or a proxy in front of it may be blocking the sign-in.
+                """,
+                comment: "The server's version number, e.g. 31.0.4."
+            )
+
+        case .loginFlowUnavailable(nil):
+            String(localized: """
+            The server didn't offer the browser sign-in that Shuffleboard uses (Login Flow v2). It may be too \
+            old, or a proxy in front of it may be blocking the sign-in.
+            """)
+
+        case let .serverStatus(status):
+            text(forStatus: status)
+
+        case .unexpectedReply:
+            String(localized: """
+            The server's answer to the sign-in wasn't what Shuffleboard expected. Check that the address is your \
+            Nextcloud server, then try again.
+            """)
+
+        case let .refused(message):
+            String(
+                localized: "The server didn't allow the sign-in. It said: “\(message)”",
+                comment: "The server's own explanation, often in English, is in quotes."
+            )
+
+        case let .refusedWithStatus(status):
+            String(
+                localized: "The server didn't allow the sign-in (\(status)). Try signing in again.",
+                comment: "The number is the HTTP status, for bug reports."
+            )
+
+        case .timedOut:
+            String(localized: "Sign-in timed out. Complete sign-in in the browser and try again.")
+
+        case .cannotReach, .needsHTTPS, .untrustedCertificate, .certificateOutOfDate, .secureConnectionFailed,
+             .network:
+            text(for: error)
         }
     }
 
