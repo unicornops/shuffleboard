@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/unicornops/shuffleboard/compare/v0.28.0...v0.28.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **i18n:** consistent capitalisation and terms in menus, buttons and messages ([#238](https://github.com/unicornops/shuffleboard/issues/238)) ([abb7f40](https://github.com/unicornops/shuffleboard/commit/abb7f400db7efee559b20cc1be8bbbdbd48167b1))
+
 ## [0.28.0](https://github.com/unicornops/shuffleboard/compare/v0.27.4...v0.28.0) (2026-11-28)
 
 
