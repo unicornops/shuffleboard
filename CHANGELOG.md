@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/unicornops/shuffleboard/compare/v0.28.2...v0.29.0) (2026-11-29)
+
+
+### Features
+
+* **login:** validate the server address and explain sign-in failures ([#243](https://github.com/unicornops/shuffleboard/issues/243)) ([6c784d2](https://github.com/unicornops/shuffleboard/commit/6c784d28390d606732e5f6ccafdb724797520a9b))
+
 ## [0.28.2](https://github.com/unicornops/shuffleboard/compare/v0.28.1...v0.28.2) (2026-11-29)
 
 
