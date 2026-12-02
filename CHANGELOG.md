@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/unicornops/shuffleboard/compare/v0.29.0...v0.29.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* say when the server is in maintenance mode rather than that it can't be reached ([#245](https://github.com/unicornops/shuffleboard/issues/245)) ([5349c8e](https://github.com/unicornops/shuffleboard/commit/5349c8e29e389a5860338374c36ef0a0f89e6d8e)), closes [#215](https://github.com/unicornops/shuffleboard/issues/215)
+
 ## [0.29.0](https://github.com/unicornops/shuffleboard/compare/v0.28.2...v0.29.0) (2026-11-29)
 
 
