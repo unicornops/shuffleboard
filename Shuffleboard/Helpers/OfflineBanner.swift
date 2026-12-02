@@ -13,7 +13,7 @@ struct OfflineBanner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.icloud")
+            Image(systemName: symbol)
                 .foregroundStyle(.orange)
             // At most two lines, and never fixed to its full height: the window works out its smallest height by
             // laying the board out at its narrowest, where the whole message wraps a word a line, so a fixed height
@@ -50,6 +50,14 @@ struct OfflineBanner: View {
         .accessibilityIdentifier("offline banner")
     }
 
+    private var symbol: String {
+        switch problem {
+        case .offline: "wifi.slash"
+        case .serverUnreachable: "exclamationmark.icloud"
+        case .maintenance: "wrench.and.screwdriver"
+        }
+    }
+
     /// Whole sentences, so each language can order them its own way.
     private var message: Text {
         guard let dataDate else {
@@ -59,6 +67,9 @@ struct OfflineBanner: View {
 
             case .serverUnreachable:
                 return Text("Can't reach the server. Editing is off until the connection is back.")
+
+            case .maintenance:
+                return Text("The server is in maintenance mode. Editing is off until it's back.")
             }
         }
         let age = Text(dataDate, format: .relative(presentation: .named))
@@ -72,6 +83,12 @@ struct OfflineBanner: View {
         case .serverUnreachable:
             return Text(
                 "Can't reach the server. Showing your boards as of \(age). Editing is off until the connection is back.",
+                comment: "The age is relative, e.g. \"5 minutes ago\"."
+            )
+
+        case .maintenance:
+            return Text(
+                "The server is in maintenance mode. Showing your boards as of \(age). Editing is off until it's back.",
                 comment: "The age is relative, e.g. \"5 minutes ago\"."
             )
         }

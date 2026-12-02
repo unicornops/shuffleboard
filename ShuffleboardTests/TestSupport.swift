@@ -21,6 +21,42 @@ struct StubResponse: Sendable {
     static func status(_ status: Int) -> StubResponse {
         StubResponse(status: status)
     }
+
+    /// What a Nextcloud server in maintenance mode answers to `request`, as seen on a real one (Nextcloud 34, Apache
+    /// behind Caddy) and on the e2e server: 503 with `X-Nextcloud-Maintenance-Mode: 1`, an HTML page from `index.php`
+    /// (before it checks credentials) and an OCS envelope from `ocs/v2.php`. Only `status.php` answers 200, with
+    /// `"maintenance": true`.
+    static func maintenance(_ request: RecordedRequest) -> StubResponse {
+        maintenance(path: request.path)
+    }
+
+    /// `maintenance(_:)` for a request to `path`.
+    static func maintenance(path: String) -> StubResponse {
+        if path.hasSuffix("/status.php") {
+            let status = #"{"installed":true,"maintenance":true,"needsDbUpgrade":false,"version":"34.0.6.2","#
+                + #""versionstring":"34.0.6","edition":"","productname":"Nextcloud","extendedSupport":false}"#
+            return StubResponse(body: Data(status.utf8), headers: ["Content-Type": "application/json"])
+        }
+        if path.contains("/ocs/") {
+            let envelope = #"{"ocs":{"meta":{"status":"failure","statuscode":503,"message":"Service unavailable"},"#
+                + #""data":[]}}"#
+            return StubResponse(
+                status: 503,
+                body: Data(envelope.utf8),
+                headers: ["Content-Type": "application/json; charset=utf-8", "x-nextcloud-maintenance-mode": "1"]
+            )
+        }
+        let page = "<!DOCTYPE html><html><head><title>Nextcloud</title></head><body>Maintenance</body></html>"
+        return StubResponse(
+            status: 503,
+            body: Data(page.utf8),
+            headers: [
+                "Content-Type": "text/html; charset=UTF-8",
+                "Retry-After": "120",
+                "x-nextcloud-maintenance-mode": "1",
+            ]
+        )
+    }
 }
 
 /// A request seen by `StubURLProtocol`.

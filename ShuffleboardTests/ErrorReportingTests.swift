@@ -69,12 +69,12 @@ final class ErrorReportingTests: XCTestCase {
         let statuses = [400, 402, 404, 405, 409, 410, 412, 413, 423, 429, 500, 501, 502, 503, 504, 507, 599]
         let samples: [DeckAPIError] = [
             .invalidURL, .invalidResponse, .notModified, .badRequest("Title is too long"), .unauthorized,
-            .permissionDenied, .undecodable("stacks"), .undecodable("stacks", "missing key 'id'"),
+            .permissionDenied, .maintenance, .undecodable("stacks"), .undecodable("stacks", "missing key 'id'"),
         ] + statuses.map(DeckAPIError.httpStatus)
         for sample in samples {
             switch sample {
             case .invalidURL, .invalidResponse, .notModified, .badRequest, .unauthorized, .permissionDenied,
-                 .httpStatus, .undecodable:
+                 .maintenance, .httpStatus, .undecodable:
                 continue
             }
         }
@@ -190,6 +190,19 @@ final class ErrorReportingTests: XCTestCase {
             FailureReason.text(for: DeckAPIError.badRequest("Title is too long")),
             "The server said: “Title is too long”"
         )
+    }
+
+    func testMaintenanceModeIsSaidPlainly() {
+        let reason = FailureReason.text(for: DeckAPIError.maintenance)
+        XCTAssertEqual(reason, "The server is in maintenance mode. Try again later.")
+        XCTAssertEqual(reason, FailureReason.text(for: AuthError.maintenance), "the same words as signing in")
+        XCTAssertFalse(reason.contains("503"))
+        XCTAssertEqual(
+            FailureMessage(.movingCard, error: DeckAPIError.maintenance).text,
+            "Couldn't move the card. The server is in maintenance mode. Try again later."
+        )
+        // A 503 that doesn't say why may still be maintenance, or something else.
+        XCTAssertTrue(FailureReason.text(for: DeckAPIError.httpStatus(503)).contains("may be down for maintenance"))
     }
 
     func testCancellationIsRecognised() {
@@ -495,6 +508,32 @@ final class ErrorReportingTests: XCTestCase {
 
         XCTAssertEqual(app.connectionProblem, .serverUnreachable)
         XCTAssertEqual(app.banners.banners.map(\.kind), [.information])
+    }
+
+    func testMaintenanceModeDuringAnActionSaysSo() async throws {
+        let app = await makeApp()
+        app.informationBannerLifetime = 60
+        StubURLProtocol.handler = StubResponse.maintenance
+
+        try await app.archiveCard(card(), boardId: 1)
+
+        XCTAssertEqual(app.connectionProblem, .maintenance)
+        let note = try XCTUnwrap(app.banners.newest)
+        XCTAssertEqual(note.kind, .information)
+        XCTAssertEqual(note.title, "Couldn't archive the card.")
+        XCTAssertEqual(note.detail, "The server is in maintenance mode. Try again later.")
+        XCTAssertEqual(app.banners.banners.count, 1)
+    }
+
+    func testMaintenanceModeInASheetSaysSo() async {
+        let app = await makeApp()
+        StubURLProtocol.handler = StubResponse.maintenance
+
+        let refused = await failure { try await app.createStack(boardId: 1, title: "New") }
+
+        XCTAssertEqual(refused?.reason, "The server is in maintenance mode. Try again later.")
+        XCTAssertEqual(app.connectionProblem, .maintenance)
+        XCTAssertTrue(app.banners.isEmpty)
     }
 
     func testFailuresStayUntilDismissed() async throws {

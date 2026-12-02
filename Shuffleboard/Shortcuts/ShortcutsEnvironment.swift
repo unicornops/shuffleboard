@@ -85,6 +85,8 @@ enum ShortcutError: Error, Equatable, CustomLocalizedStringResourceConvertible, 
     case offline
     /// The server (by `Account.serverName`) doesn't answer.
     case serverUnreachable(String)
+    /// The server (by `Account.serverName`) is in maintenance mode.
+    case serverInMaintenance(String)
     case boardNotFound
     case listNotFound
     /// The list chosen isn't on the board chosen.
@@ -117,6 +119,9 @@ enum ShortcutError: Error, Equatable, CustomLocalizedStringResourceConvertible, 
 
         case let .serverUnreachable(server):
             "Can't reach \(server). Check that the server is running, then try again."
+
+        case let .serverInMaintenance(server):
+            "\(server) is in maintenance mode. Try again when it's back."
 
         case .boardNotFound:
             "Couldn't find that board. It may have been deleted, or it's no longer shared with you."
@@ -159,6 +164,7 @@ enum ShortcutError: Error, Equatable, CustomLocalizedStringResourceConvertible, 
         switch ConnectionProblem(error) {
         case .offline: return offline
         case .serverUnreachable: return serverUnreachable(account.serverName)
+        case .maintenance: return serverInMaintenance(account.serverName)
         case nil: break
         }
         switch error as? DeckAPIError {

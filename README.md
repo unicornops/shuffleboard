@@ -170,7 +170,7 @@ They never touch the real Keychain or a real server: `AppState` takes an in-memo
 
 The end-to-end tests run the app against a real Nextcloud server with the Deck app, so they catch the server behaving differently from what the unit tests assume. There are two kinds:
 
-- **API tests** (`ShuffleboardTests/Server*`): every Deck endpoint the app uses through `DeckAPI`, `AppState`'s sign-in, multiple accounts, card moves and sign-out, and the Shortcuts actions (Add Card, then Find Cards and Mark Card as Done on the card it added). One test signs in with Login Flow v2 for real, approving it on the server's own login and grant pages.
+- **API tests** (`ShuffleboardTests/Server*`): every Deck endpoint the app uses through `DeckAPI`, `AppState`'s sign-in, multiple accounts, card moves and sign-out, and the Shortcuts actions (Add Card, then Find Cards and Mark Card as Done on the card it added). One test signs in with Login Flow v2 for real, approving it on the server's own login and grant pages. `ServerMaintenanceTests` run on their own, with the server in maintenance mode: what a signed-in app and signing in show then (#215).
 - **UI tests** (`ShuffleboardUITests`, scheme `ShuffleboardUITests`): the app driven through its windows. They create lists and cards, drag a card to another list, edit a card, comment and mention someone, share a board, open boards in more windows, switch accounts and sign out, and keep showing a board read-only while the server is away (through Caddy's admin API on `localhost:2999`). Each test checks the result on the server, not just on screen.
 
 The scripts in `scripts/e2e/` start a throwaway server without Docker. Nextcloud runs on PHP's built-in server behind [Caddy](https://caddyserver.com), which serves it at `https://localhost:8443` with its own local CA, and uses SQLite. Everything lives in `build/e2e`. You need PHP 8.3 or 8.4 and Caddy (`brew install php@8.4 caddy`).
@@ -179,7 +179,8 @@ The scripts in `scripts/e2e/` start a throwaway server without Docker. Nextcloud
 scripts/e2e/start-server.sh   # Nextcloud (NEXTCLOUD_VERSION=latest, 35 or 35.0.1) with the newest Deck for it (or DECK_VERSION=1.19.0)
 scripts/e2e/trust-ca.sh       # trust the server's local CA for TLS only (asks to confirm, then for your password)
 scripts/e2e/seed.sh           # demo boards, users alice and bob, the group "family"
-scripts/e2e/test.sh api       # or: test.sh ui, test.sh screenshots
+scripts/e2e/test.sh api       # or: test.sh maintenance, test.sh ui, test.sh screenshots
+scripts/e2e/maintenance.sh on # and off: maintenance mode, to try the app by hand (test.sh maintenance does it itself)
 scripts/e2e/stop-server.sh    # also untrusts the CA and deletes its key (or run scripts/e2e/untrust-ca.sh)
 ```
 

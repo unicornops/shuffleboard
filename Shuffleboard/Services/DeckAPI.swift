@@ -234,6 +234,11 @@ final class DeckAPI: Sendable {
         if http.statusCode == 304 {
             throw DeckAPIError.notModified
         }
+        // Before the OCS check: in maintenance mode the OCS endpoints answer with "Service unavailable" in an OCS
+        // envelope, which would otherwise read as the server's reason for refusing the request.
+        if http.isMaintenanceMode {
+            throw DeckAPIError.maintenance
+        }
         if http.statusCode == 400, let err = try? decoder.decode(APIErrorResponse.self, from: data) {
             throw DeckAPIError.badRequest(err.message)
         }
@@ -1067,6 +1072,8 @@ enum DeckAPIError: LocalizedError, Equatable {
     /// The app password was rejected: revoked from Nextcloud's security settings, or expired.
     case unauthorized
     case permissionDenied
+    /// The server is in maintenance mode: it answered 503 and said so in `X-Nextcloud-Maintenance-Mode`.
+    case maintenance
     case httpStatus(Int)
     /// A response that couldn't be decoded. The first value names what was read, and the second says what was wrong;
     /// both are developer English (e.g. "stacks", "missing key 'id'"), for bug reports.
@@ -1075,5 +1082,17 @@ enum DeckAPIError: LocalizedError, Equatable {
     /// Why the request failed, as a sentence; see `FailureReason`, which has all the wording (#214).
     var errorDescription: String? {
         FailureReason.text(for: self)
+    }
+}
+
+extension HTTPURLResponse {
+    /// Whether this is Nextcloud's answer while it's in maintenance mode: a 503 with the header
+    /// `X-Nextcloud-Maintenance-Mode: 1`, which it sends with every request it turns away, web pages and APIs alike.
+    /// A plain 503 could be anything (a proxy, an overloaded server), so it isn't taken to mean maintenance.
+    var isMaintenanceMode: Bool {
+        guard statusCode == 503,
+              let value = value(forHTTPHeaderField: "X-Nextcloud-Maintenance-Mode")?
+              .trimmingCharacters(in: .whitespaces) else { return false }
+        return !value.isEmpty && value != "0"
     }
 }

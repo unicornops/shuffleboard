@@ -236,6 +236,9 @@ enum FailureReason {
         case .permissionDenied:
             String(localized: "You don't have permission to do that. The board's owner can change what you can do.")
 
+        case .maintenance:
+            maintenance
+
         case let .httpStatus(status):
             text(forStatus: status)
         }
@@ -295,7 +298,7 @@ enum FailureReason {
             """)
 
         case .maintenance:
-            String(localized: "The server is in maintenance mode. Try again later.")
+            maintenance
 
         case let .loginFlowUnavailable(version?):
             String(
@@ -340,6 +343,11 @@ enum FailureReason {
              .network:
             text(for: error)
         }
+    }
+
+    /// The server said it's in maintenance mode, when signing in or for any request after.
+    private static var maintenance: String {
+        String(localized: "The server is in maintenance mode. Try again later.")
     }
 
     /// What an HTTP status the server gave without an explanation means.

@@ -16,13 +16,19 @@ final class OfflineTests: XCTestCase {
 
     /// Whether the stub server can be reached; when not, every request fails as with the server down.
     private let reachable = Locked(true)
+    /// Whether the stub server is in maintenance mode: it answers every request as a real one does then.
+    private let inMaintenance = Locked(false)
 
     override func setUp() async throws {
         StubURLProtocol.reset()
         let reachable = reachable
+        let inMaintenance = inMaintenance
         StubURLProtocol.handler = { request in
             guard reachable.withLock({ $0 }) else {
                 return StubResponse(error: URLError(.cannotConnectToHost))
+            }
+            if inMaintenance.withLock({ $0 }) {
+                return .maintenance(request)
             }
             if request.path.hasSuffix("/boards") {
                 return .json(Self.serverBoards)
@@ -40,6 +46,10 @@ final class OfflineTests: XCTestCase {
 
     private func setReachable(_ value: Bool) {
         reachable.withLock { $0 = value }
+    }
+
+    private func setInMaintenance(_ value: Bool) {
+        inMaintenance.withLock { $0 = value }
     }
 
     private func makeApp(
@@ -139,7 +149,13 @@ final class OfflineTests: XCTestCase {
         XCTAssertEqual(ConnectionProblem(URLError(.cannotConnectToHost)), .serverUnreachable)
         XCTAssertEqual(ConnectionProblem(URLError(.timedOut)), .serverUnreachable)
         XCTAssertEqual(ConnectionProblem(URLError(.cannotFindHost)), .serverUnreachable)
-        XCTAssertEqual(ConnectionProblem(DeckAPIError.httpStatus(503)), .serverUnreachable, "maintenance mode")
+        XCTAssertEqual(
+            ConnectionProblem(DeckAPIError.httpStatus(503)),
+            .serverUnreachable,
+            "a 503 that doesn't say why"
+        )
+        XCTAssertEqual(ConnectionProblem(DeckAPIError.httpStatus(502)), .serverUnreachable)
+        XCTAssertEqual(ConnectionProblem(DeckAPIError.maintenance), .maintenance)
         XCTAssertNil(ConnectionProblem(DeckAPIError.httpStatus(500)))
         XCTAssertNil(ConnectionProblem(DeckAPIError.permissionDenied))
         XCTAssertNil(ConnectionProblem(URLError(.cancelled)))
@@ -265,13 +281,26 @@ final class OfflineTests: XCTestCase {
     }
 
     func testRemindersAlreadyScheduledStayWhileOffline() async throws {
+        try await assertRemindersStay { self.setReachable(false) }
+    }
+
+    func testRemindersAlreadyScheduledStayDuringMaintenance() async throws {
+        try await assertRemindersStay { self.setInMaintenance(true) }
+    }
+
+    /// Reminders scheduled while the server answered are left alone after launching with it gone (`goAway`).
+    private func assertRemindersStay(after goAway: () -> Void) async throws {
         let due = DeckDate.string(from: Date().addingTimeInterval(72 * 3600))
         let boards = #"[{"id": 1, "title": "Mine", "archived": false, "owner": {"uid": "rob"}, "acl": []}]"#
         let stacks = #"[{"id": 10, "title": "To do", "boardId": 1, "order": 0, "cards": [{"id": 100, "title": "Due", "#
             + #""stackId": 10, "order": 0, "duedate": "\#(due)"}]}]"#
         let reachable = reachable
+        let inMaintenance = inMaintenance
         StubURLProtocol.handler = { request in
             guard reachable.withLock({ $0 }) else { return StubResponse(error: URLError(.cannotConnectToHost)) }
+            if inMaintenance.withLock({ $0 }) {
+                return .maintenance(request)
+            }
             if request.path.hasSuffix("/boards") {
                 return .json(boards)
             }
@@ -297,7 +326,7 @@ final class OfflineTests: XCTestCase {
 
         // Launched offline, with the board's cards not in the copy: its reminders are left alone.
         cache.snapshots[Self.rob]?.lists = [:]
-        setReachable(false)
+        goAway()
         let offline = AppState(
             credentialStore: InMemoryCredentialStore.signedIn(),
             session: StubURLProtocol.session(),
@@ -308,6 +337,54 @@ final class OfflineTests: XCTestCase {
         await waitUntil { offline.connectionProblem != nil && !offline.isLoading }
         await offline.updateReminders()
         XCTAssertEqual(notifications.pending.count, 2)
+    }
+
+    // MARK: - Maintenance mode
+
+    func testMaintenanceModeTurnsEditingOffUntilItsOver() async {
+        let app = makeApp(InMemoryBoardCacheStore())
+        await waitUntil { app.window.selectedBoardId == 1 && !app.isLoading }
+        await app.loadStacks(boardId: 1)
+
+        setInMaintenance(true)
+        await app.refreshIfChanged()
+        XCTAssertEqual(app.connectionProblem, .maintenance, "not \"can't reach the server\"")
+        XCTAssertTrue(app.isReadOnly)
+        XCTAssertEqual(app.window.stacks.first?.cards?.map(\.title), ["From the server"], "the board stays")
+        await app.loadStacks(boardId: 1)
+        XCTAssertNil(app.window.stacksError)
+        XCTAssertNil(app.actionError)
+        XCTAssertTrue(app.banners.isEmpty, "the banner over the board says why")
+
+        // Still in maintenance: trying again changes nothing.
+        await app.reconnect()
+        XCTAssertEqual(app.connectionProblem, .maintenance)
+
+        setInMaintenance(false)
+        await app.reconnect()
+        XCTAssertNil(app.connectionProblem)
+        XCTAssertFalse(app.isReadOnly)
+    }
+
+    func testLaunchingDuringMaintenanceShowsTheSavedBoards() async throws {
+        setInMaintenance(true)
+        let app = try makeApp(InMemoryBoardCacheStore([Self.rob: Self.savedSnapshot()]))
+        await waitUntil { app.connectionProblem != nil && !app.isLoading }
+        XCTAssertEqual(app.connectionProblem, .maintenance)
+        XCTAssertEqual(app.boards.map(\.title), ["Saved board"])
+        XCTAssertNil(app.errorMessage)
+        XCTAssertTrue(app.banners.isEmpty)
+    }
+
+    func testTheServerComingOutOfMaintenanceButUnreachableSaysSo() async {
+        let app = makeApp(InMemoryBoardCacheStore())
+        await waitUntil { !app.isLoading }
+        setInMaintenance(true)
+        await app.refreshIfChanged()
+        XCTAssertEqual(app.connectionProblem, .maintenance)
+        setReachable(false)
+        await app.reconnect()
+        XCTAssertEqual(app.connectionProblem, .serverUnreachable)
     }
 
     // MARK: - Accounts
