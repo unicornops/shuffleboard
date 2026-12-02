@@ -253,6 +253,11 @@ jobs:
         if: ${{ !matrix.pseudo }}
         run: scripts/e2e/test.sh api
 
+      - name: Maintenance mode tests
+        # The server is in maintenance mode for these alone; test.sh turns it off again however they end (#215).
+        if: ${{ !matrix.pseudo }}
+        run: scripts/e2e/test.sh maintenance
+
       - name: Allow UI testing
         # Without this, XCUITest can wait for someone to approve "automation mode" and time out.
         run: sudo automationmodetool enable-automationmode-without-authentication

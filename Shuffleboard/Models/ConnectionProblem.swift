@@ -7,9 +7,12 @@ import Foundation
 enum ConnectionProblem: Equatable, Sendable {
     /// The Mac has no network connection.
     case offline
-    /// The Mac is online but the server doesn't answer, or answers that it's unavailable (down, in maintenance
-    /// mode, or a proxy in front of it can't reach it).
+    /// The Mac is online but the server doesn't answer, or answers that it's unavailable (down, or a proxy in front
+    /// of it can't reach it) without saying why.
     case serverUnreachable
+    /// The server answers, but says it's in maintenance mode (an update, a backup…): it turns every request away
+    /// until its administrator turns maintenance mode off.
+    case maintenance
 
     /// The problem `error` shows, or nil if it's some other failure (a rejected request, a bad response…), which
     /// means the server was reached.
@@ -27,10 +30,15 @@ enum ConnectionProblem: Equatable, Sendable {
             }
             return
         }
-        if case let .httpStatus(status)? = error as? DeckAPIError, [502, 503, 504].contains(status) {
+        switch error as? DeckAPIError {
+        case .maintenance:
+            self = .maintenance
+
+        case let .httpStatus(status) where [502, 503, 504].contains(status):
             self = .serverUnreachable
-            return
+
+        default:
+            return nil
         }
-        return nil
     }
 }

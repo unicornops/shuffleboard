@@ -108,6 +108,7 @@
 		A1000000000000000000006C /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000006C /* AppShortcuts.xcstrings */; };
 		B10000000000000000000064 /* ShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000064 /* ShortcutTests.swift */; };
 		B10000000000000000000065 /* ServerShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000065 /* ServerShortcutTests.swift */; };
+		B10000000000000000000081 /* ServerMaintenanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000081 /* ServerMaintenanceTests.swift */; };
 		B10000000000000000000066 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000066 /* LocalizationTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -234,6 +235,7 @@
 		A2000000000000000000006C /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		B20000000000000000000064 /* ShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000065 /* ServerShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerShortcutTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000081 /* ServerMaintenanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerMaintenanceTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000066 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -432,6 +434,7 @@
 				B2000000000000000000000C /* ServerAppStateTests.swift */,
 				B20000000000000000000064 /* ShortcutTests.swift */,
 				B20000000000000000000065 /* ServerShortcutTests.swift */,
+				B20000000000000000000081 /* ServerMaintenanceTests.swift */,
 				B20000000000000000000066 /* LocalizationTests.swift */,
 			);
 			path = ShuffleboardTests;
@@ -703,6 +706,7 @@
 				B1000000000000000000000C /* ServerAppStateTests.swift in Sources */,
 				B10000000000000000000064 /* ShortcutTests.swift in Sources */,
 				B10000000000000000000065 /* ServerShortcutTests.swift in Sources */,
+				B10000000000000000000081 /* ServerMaintenanceTests.swift in Sources */,
 				B10000000000000000000066 /* LocalizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

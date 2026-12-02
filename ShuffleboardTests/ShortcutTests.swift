@@ -352,6 +352,11 @@ final class ShortcutTests: XCTestCase {
         StubURLProtocol.handler = { _ in .status(503) }
         await assertThrows(.serverUnreachable("cloud.example")) { try await ShortcutActions().boards(accountId: nil) }
 
+        StubURLProtocol.handler = StubResponse.maintenance
+        await assertThrows(.serverInMaintenance("cloud.example")) {
+            try await ShortcutActions().boards(accountId: nil)
+        }
+
         StubURLProtocol.handler = { _ in .status(401) }
         await assertThrows(.sessionEnded(rob.account.id)) { try await ShortcutActions().boards(accountId: nil) }
 
@@ -362,6 +367,8 @@ final class ShortcutTests: XCTestCase {
     func testErrorMessagesSayWhatWentWrong() {
         let unreachable = ShortcutError.serverUnreachable("cloud.example").errorDescription ?? ""
         XCTAssertTrue(unreachable.contains("cloud.example"), unreachable)
+        let maintenance = ShortcutError.serverInMaintenance("cloud.example").errorDescription ?? ""
+        XCTAssertEqual(maintenance, "cloud.example is in maintenance mode. Try again when it's back.")
         let ended = ShortcutError.sessionEnded("rob@cloud.example").errorDescription ?? ""
         XCTAssertTrue(ended.contains("rob@cloud.example") && ended.contains("sign in again"), ended)
         XCTAssertEqual(

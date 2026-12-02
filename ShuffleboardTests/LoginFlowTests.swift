@@ -218,6 +218,37 @@ final class LoginFlowTests: XCTestCase {
         XCTAssertEqual(error?.localizedDescription, "The server is in maintenance mode. Try again later.")
     }
 
+    /// What a real server in maintenance mode answered (see `StubResponse.maintenance`): the reply to starting the
+    /// flow says so itself, so status.php isn't needed.
+    func testMaintenanceModeIsRecognisedFromTheReplyToStartingTheFlow() async throws {
+        StubURLProtocol.handler = StubResponse.maintenance
+        do {
+            _ = try await login("cloud.example")
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(error as? AuthError, .maintenance)
+        }
+        XCTAssertFalse(askedForStatus, "the reply said so")
+    }
+
+    func testMaintenanceModeIsRecognisedWhenStatusCantBeRead() async {
+        // A proxy that blocks status.php, or a status.php that can't be reached.
+        let start = StubResponse.maintenance(path: "/index.php/login/v2")
+        for status in [StubResponse.status(403), StubResponse(error: URLError(.timedOut)), Self.html] {
+            let error = await failure(start: start, status: status)
+            XCTAssertEqual(error, .maintenance, "\(status.status)")
+        }
+    }
+
+    func testA503WithoutTheHeaderStillAsksStatus() async {
+        let error = await failure(start: .status(503), status: .maintenance(path: "/status.php"))
+        XCTAssertEqual(error, .maintenance)
+        XCTAssertTrue(askedForStatus)
+
+        let down = await failure(start: .status(503), status: .json(Self.status))
+        XCTAssertEqual(down, .serverStatus(503), "not maintenance unless the server says so")
+    }
+
     func testStatusIsReadLeniently() async {
         for flag in [#""true""#, "1", #""1""#] {
             let status = #"{"installed": "true", "maintenance": \#(flag), "version": "30.0.1.2"}"#

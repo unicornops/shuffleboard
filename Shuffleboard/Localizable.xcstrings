@@ -11,6 +11,7 @@
     "%@ and %lld more" : {
       "comment" : "Overdue cards: the first few, and how many more"
     },
+    "%@ is in maintenance mode. Try again when it's back." : {},
     "%@ is no longer signed in to Shuffleboard. Sign in to it again, or choose another account." : {},
     "%@ on %@" : {},
     "%@ was signed out, but the Keychain couldn't be updated, so the account may be back the next time Shuffleboard opens. If it is, sign out of it again." : {},
@@ -622,6 +623,10 @@
     },
     "The server has run out of storage space. Free some space or ask its administrator." : {},
     "The server is getting too many requests. Wait a moment, then try again." : {},
+    "The server is in maintenance mode. Editing is off until it's back." : {},
+    "The server is in maintenance mode. Showing your boards as of %@. Editing is off until it's back." : {
+      "comment" : "The age is relative, e.g. \"5 minutes ago\"."
+    },
     "The server is in maintenance mode. Try again later." : {},
     "The server isn't available at the moment (%lld). It may be down for maintenance." : {
       "comment" : "The number is the HTTP status, for bug reports."

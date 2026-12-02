@@ -2,13 +2,15 @@
 # Runs the end-to-end tests against the server from start-server.sh (macOS, Xcode).
 #
 #   scripts/e2e/test.sh api          DeckAPI, AppState and the Shortcuts actions against the server (ShuffleboardTests/Server*)
+#   scripts/e2e/test.sh maintenance  the same with the server in maintenance mode (ServerMaintenanceTests), which it
+#                                    turns on for these tests only and off again afterwards, whatever happens
 #   scripts/e2e/test.sh ui           the UI tests (ShuffleboardUITests), needs seed.sh's demo data
 #   scripts/e2e/test.sh screenshots  only the README screenshots, then saves them to docs/screenshots (or E2E_SCREENSHOTS_DIR)
 #
 # Results go to build/<kind>.xcresult. Extra arguments are passed on to xcodebuild.
 set -euo pipefail
 
-KIND="${1:?usage: $0 api|ui|screenshots [xcodebuild arguments]}"
+KIND="${1:?usage: $0 api|maintenance|ui|screenshots [xcodebuild arguments]}"
 shift
 E2E_DIR="${E2E_DIR:-build/e2e}"
 [ -f "$E2E_DIR/env" ] || {
@@ -26,6 +28,7 @@ done <"$E2E_DIR/env"
 retries=()
 case "$KIND" in
     api) scheme=Shuffleboard filters=(-only-testing:ShuffleboardTests/ServerDeckAPITests -only-testing:ShuffleboardTests/ServerAppStateTests -only-testing:ShuffleboardTests/ServerShortcutTests) ;;
+    maintenance) scheme=Shuffleboard filters=(-only-testing:ShuffleboardTests/ServerMaintenanceTests) ;;
     ui)
         scheme=ShuffleboardUITests filters=(-skip-testing:ShuffleboardUITests/ScreenshotTests)
         retries=(-retry-tests-on-failure -test-iterations 3)
@@ -97,6 +100,26 @@ for attempt in 1 2 3 4; do
     sleep "${waits[attempt - 1]}"
 done
 rm -f "$git_trace" "$resolve_log"
+
+# Maintenance mode (#215), for the server's own answers to a signed-in app and to signing in. A server in maintenance
+# mode makes no app passwords, so alice's is made first. Turned off again when this script ends, however it ends.
+if [ "$KIND" = maintenance ]; then
+    # shellcheck source=/dev/null
+    . "$E2E_DIR/env"
+    app_password=$(curl -fsS --cacert "$E2E_CA_CERT" -u "$E2E_ALICE_USER:$E2E_ALICE_PASSWORD" -H 'OCS-APIRequest: true' \
+        "$E2E_SERVER_URL/ocs/v2.php/core/getapppassword?format=json" | jq -r '.ocs.data.apppassword')
+    [ -n "$app_password" ] && [ "$app_password" != null ] || {
+        echo "Couldn't make an app password for $E2E_ALICE_USER" >&2
+        exit 1
+    }
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then
+        echo "::add-mask::$app_password"
+    fi
+    export TEST_RUNNER_E2E_MAINTENANCE_APP_PASSWORD="$app_password"
+    maintenance="$(dirname "$0")/maintenance.sh"
+    trap '"$maintenance" off' EXIT
+    "$maintenance" on
+fi
 
 result="build/$KIND.xcresult"
 log="build/$KIND.log"

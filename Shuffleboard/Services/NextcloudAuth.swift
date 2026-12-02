@@ -12,7 +12,8 @@ enum NextcloudAuth {
     ///
     /// If the flow can't be started, the server's `status.php` is read to say why (#215): no server there, not a
     /// Nextcloud server, in maintenance mode, or one without Login Flow v2. It is only read after a failure, so a
-    /// sign-in that works costs no extra request. Every failure is an `AuthError`.
+    /// sign-in that works costs no extra request; a server that says it's in maintenance mode on its reply (see
+    /// `HTTPURLResponse.isMaintenanceMode`) needs no second request either. Every failure is an `AuthError`.
     ///
     /// Polling keeps going through transient failures (network drops, sleep/wake, 5xx) until the
     /// 20-minute login token expires. Cancelling the calling task stops it with `CancellationError`.
@@ -97,7 +98,12 @@ enum NextcloudAuth {
             }
             throw await diagnose(server, status: nil, session: session)
         }
-        let status = (response as? HTTPURLResponse)?.statusCode
+        let http = response as? HTTPURLResponse
+        // Nextcloud says so on the reply itself, so this needs no `status.php`, which a proxy may not pass on.
+        if http?.isMaintenanceMode == true {
+            throw AuthError.maintenance
+        }
+        let status = http?.statusCode
         guard status == 200,
               let start = try? JSONDecoder().decode(LoginV2InitResponse.self, from: data) else {
             throw await diagnose(server, status: status, session: session)

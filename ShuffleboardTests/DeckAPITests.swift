@@ -264,6 +264,45 @@ final class DeckAPITests: XCTestCase {
         }
     }
 
+    // MARK: - Maintenance mode
+
+    /// Nextcloud's reply in maintenance mode says so, on its web pages and its OCS APIs alike; the OCS envelope's
+    /// "Service unavailable" isn't taken as the server's reason for refusing.
+    func testMaintenanceModeIsRecognisedFromTheReply() async {
+        StubURLProtocol.handler = StubResponse.maintenance
+        await assertThrows(.maintenance) { _ = try await self.api.getBoards() }
+        await assertThrows(.maintenance) { _ = try await self.api.createStack(boardId: 1, title: "x") }
+        await assertThrows(.maintenance) { _ = try await self.api.updateComment(cardId: 5, commentId: 9, message: "x") }
+        await assertThrows(.maintenance) { _ = try await self.api.currentUserId() }
+        XCTAssertTrue(StubURLProtocol.requests.contains { $0.path.hasPrefix("/ocs/") }, "an OCS request was tried")
+    }
+
+    func testA503ThatDoesntSayMaintenanceIsJustAStatus() async {
+        StubURLProtocol.handler = { _ in .status(503) }
+        await assertThrows(.httpStatus(503)) { _ = try await self.api.getBoards() }
+
+        StubURLProtocol.handler = { _ in StubResponse(status: 503, headers: ["X-Nextcloud-Maintenance-Mode": "0"]) }
+        await assertThrows(.httpStatus(503)) { _ = try await self.api.getBoards() }
+
+        // The header on another status isn't maintenance mode either.
+        StubURLProtocol.handler = { _ in StubResponse(status: 500, headers: ["X-Nextcloud-Maintenance-Mode": "1"]) }
+        await assertThrows(.httpStatus(500)) { _ = try await self.api.getBoards() }
+    }
+
+    private func assertThrows(
+        _ expected: DeckAPIError,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ body: @escaping () async throws -> Void
+    ) async {
+        do {
+            try await body()
+            XCTFail("expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? DeckAPIError, expected, "got \(error)", file: file, line: line)
+        }
+    }
+
     // MARK: - Editing boards (#133)
 
     func testEditingABoardSendsEveryField() async throws {
