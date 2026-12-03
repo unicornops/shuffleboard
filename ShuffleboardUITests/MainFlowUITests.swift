@@ -668,7 +668,12 @@ final class MainFlowUITests: XCTestCase {
         app.element("card save error").waitToAppear("No error beside Save for the card that couldn't be saved")
         XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't saved")
 
-        // Archiving fails too: the sheet stays open and says why (#211).
+        // Archiving fails too: the sheet stays open and says why (#211). The banners so far are dismissed first: they
+        // lie over the bottom of the sheet, where Archive Card is.
+        let dismissButtons = app.sheets.firstMatch.buttons.matching(textPredicate("Dismiss", in: ["label"]))
+        for _ in 0 ..< 10 where dismissButtons.firstMatch.exists {
+            dismissButtons.firstMatch.click()
+        }
         app.sheets.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -3000)
         app.find(.button, "Archive Card").waitToAppear("No Archive Card button").click()
         app.descendants(matching: .any)
