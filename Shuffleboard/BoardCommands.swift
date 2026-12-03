@@ -25,9 +25,30 @@ struct CommandAvailability: Equatable {
     var hasBoards = false
     /// The first nine active boards, for ⌘1 to ⌘9.
     var boardShortcuts: [BoardShortcut] = []
+    /// Edit > Undo and Redo (#213), as the undo manager of what has the keyboard focus has them: SwiftUI's own items
+    /// don't show the change's name ("Undo Move Card").
+    var undo: UndoMenu
+
+    struct UndoMenu: Equatable {
+        let undoTitle: String
+        let redoTitle: String
+        let canUndo: Bool
+        let canRedo: Bool
+
+        /// The items for `manager`; without one, "Undo" and "Redo", off. macOS words the titles in the user's language.
+        @MainActor
+        init(_ manager: UndoManager?) {
+            let titles = manager ?? UndoManager()
+            self.undoTitle = titles.undoMenuItemTitle
+            self.redoTitle = titles.redoMenuItemTitle
+            self.canUndo = manager?.canUndo ?? false
+            self.canRedo = manager?.canRedo ?? false
+        }
+    }
 
     @MainActor
     init(_ appState: AppState? = nil, window: BoardWindow? = nil) {
+        self.undo = UndoMenu(appState == nil ? nil : Self.focusedUndoManager)
         guard let appState else { return }
         self.isSignedIn = appState.isLoggedIn && !appState.showingLogin
         if let window {
@@ -42,6 +63,14 @@ struct CommandAvailability: Equatable {
         self.isReadOnly = appState.isReadOnly
         self.hasBoards = !appState.boardsInSidebarOrder.isEmpty
         self.boardShortcuts = appState.activeBoards.prefix(9).map { BoardShortcut(id: $0.id, title: $0.title) }
+    }
+
+    /// The undo manager Edit > Undo acts on: that of what has the keyboard focus in the key window (a text field's
+    /// typing is on its window's), else the key window's.
+    @MainActor
+    static var focusedUndoManager: UndoManager? {
+        let window = NSApplication.shared.keyWindow
+        return window?.firstResponder?.undoManager ?? window?.undoManager
     }
 }
 
@@ -69,11 +98,19 @@ final class BoardCommandState: ObservableObject {
         update()
     }
 
-    /// Follows changes to `AppState` and to the window in front.
+    /// Follows changes to `AppState`, to the window in front, and to undo managers (#213).
     private func subscribe() {
         var changes = [appState.objectWillChange.eraseToAnyPublisher()]
         if let window {
             changes.append(window.objectWillChange.eraseToAnyPublisher())
+        }
+        // Not NSUndoManagerCheckpoint: reading `canRedo` posts it, so following it would never stop.
+        let undoChanges: [Notification.Name] = [
+            .NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+        ]
+        for name in undoChanges {
+            changes.append(NotificationCenter.default.publisher(for: name).map { _ in }.eraseToAnyPublisher())
         }
         // objectWillChange fires before the change, so look once it has been made.
         subscription = Publishers.MergeMany(changes)
@@ -147,6 +184,20 @@ struct BoardCommands: Commands {
             .keyboardShortcut("r")
             .disabled(!isSignedIn)
         }
+        // In place of SwiftUI's Undo and Redo, which don't say what they undo (#213). They go through the responder
+        // chain as the standard items do, so a text field undoes its typing.
+        CommandGroup(replacing: .undoRedo) {
+            Button(state.availability.undo.undoTitle) {
+                Self.send(Selector(("undo:"))) { $0.undo() }
+            }
+            .keyboardShortcut("z")
+            .disabled(!state.availability.undo.canUndo)
+            Button(state.availability.undo.redoTitle) {
+                Self.send(Selector(("redo:"))) { $0.redo() }
+            }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(!state.availability.undo.canRedo)
+        }
         CommandGroup(after: .textEditing) {
             Divider()
             Button("Filter Cards") {
@@ -215,6 +266,14 @@ struct BoardCommands: Commands {
         }
         .keyboardShortcut(key, modifiers: [.command, .option])
         .disabled(!state.availability.canMoveCard)
+    }
+
+    /// Sends Edit > Undo or Redo's `action` along the responder chain, as the standard menu items do; if nothing there
+    /// takes it, does `fallback` on the focused undo manager.
+    private static func send(_ action: Selector, fallback: (UndoManager) -> Void) {
+        if !NSApp.sendAction(action, to: nil, from: nil), let manager = CommandAvailability.focusedUndoManager {
+            fallback(manager)
+        }
     }
 
     /// ⌘⌫ deletes the selected card, except while typing, where it keeps deleting to the start of the line.

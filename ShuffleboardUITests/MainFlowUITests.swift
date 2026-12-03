@@ -284,6 +284,56 @@ final class MainFlowUITests: XCTestCase {
         }
     }
 
+    /// Undo (#213): a card dragged to another list goes back with ⌘Z, on the server too, and moves again with ⇧⌘Z,
+    /// after which the Edit menu offers to undo it again, by name.
+    func testUndoingADragWithCommandZ() async throws {
+        let board = try await makeBoard()
+        let todo = try await alice.createStack(board: board.id, "To do", order: 0)
+        _ = try await alice.createStack(board: board.id, "Done", order: 1)
+        for (order, title) in ["Undo me", "Stay put"].enumerated() {
+            _ = try await alice.createCard(board: board.id, stack: todo, title, order: order)
+        }
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+        app.card("Undo me").waitToAppear()
+
+        app.card("Undo me").click(
+            forDuration: 0.6,
+            thenDragTo: app.list("Done"),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.6
+        )
+        try await eventually("Dragged card is not in Done on the server") {
+            try await alice.list(holding: "Undo me", board: board.id) == "Done"
+        }
+
+        app.typeKey("z", modifierFlags: .command)
+        try await eventually("⌘Z did not put the card back in To do on the server") {
+            try await alice.titles(inList: "To do", board: board.id) == ["Undo me", "Stay put"]
+        }
+        XCTAssertTrue(
+            app.list("To do").descendants(matching: .any)["card: Undo me"].waitForExistence(timeout: 10),
+            "The undone card isn't shown in To do"
+        )
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        try await eventually("⇧⌘Z did not move the card to Done again on the server") {
+            try await alice.list(holding: "Undo me", board: board.id) == "Done"
+        }
+
+        let undoItem = editMenuItem(naming: "Move Card")
+        XCTAssertTrue(undoItem.waitForExistence(timeout: 10), "The Edit menu doesn't offer to undo Move Card")
+        XCTAssertTrue(undoItem.isEnabled, "Undo Move Card is off")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// Opens the Edit menu and returns its item whose title has `actionName` in it ("Undo Move Card"). Press
+    /// Escape to close the menu.
+    private func editMenuItem(naming actionName: String) -> XCUIElement {
+        app.menuBars.menuBarItems.withText("Edit").firstMatch.click()
+        return app.menuBars.menuItems.matching(NSPredicate(format: "title CONTAINS %@", actionName)).firstMatch
+    }
+
     /// Creating, moving, opening, finishing and archiving a card with only the keyboard (#159).
     /// Settings (#165): ⌘, opens it, and a change sticks when it's opened again. The toggle is flipped back, as
     /// the app's settings outlive the test.

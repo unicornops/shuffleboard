@@ -7,7 +7,8 @@ import Foundation
 /// Deck soft-deletes boards, lists and cards: they can be restored until the server's cleanup job removes them. How
 /// long that is depends on the server (Deck's background job, and how often the server runs background jobs), and
 /// neither the capabilities nor the documented API say, so the wording doesn't give a time (#222). Boards can be
-/// restored from "Recently Deleted" in the sidebar; lists and cards from Deck in the browser.
+/// restored from "Recently Deleted" in the sidebar (and deleting one can be undone, #213); lists and cards from Deck in
+/// the browser: Deck's documented API can't list or restore deleted lists or cards, only boards and attachments.
 enum DeleteConfirmation {
     /// Deleting the card titled `title`.
     static func card(_ title: String) -> String {

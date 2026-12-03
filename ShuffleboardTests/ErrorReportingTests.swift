@@ -455,13 +455,13 @@ final class ErrorReportingTests: XCTestCase {
         let card = try XCTUnwrap(model.stacksWithArchivedCards.first?.archivedCards.first)
 
         setAnswer(.status(403))
-        await model.unarchive(card, boardId: 1, from: app)
+        await model.unarchive(card, boardId: 1, in: app.window)
         XCTAssertEqual(model.stacksWithArchivedCards.flatMap(\.archivedCards).map(\.id), [6], "still there")
         XCTAssertEqual(app.banners.newest?.title, "Couldn't unarchive the card.")
         XCTAssertTrue(model.unarchiving.isEmpty)
 
         setAnswer(.json("{}"))
-        await model.unarchive(card, boardId: 1, from: app)
+        await model.unarchive(card, boardId: 1, in: app.window)
         XCTAssertTrue(model.stacksWithArchivedCards.isEmpty)
     }
 

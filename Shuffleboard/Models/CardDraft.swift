@@ -89,6 +89,12 @@ struct CardDraft {
         self.fields = base
     }
 
+    /// A draft that changes `base` to `fields`, as undo and redo send it (#213).
+    init(base: CardEdits, fields: CardEdits) {
+        self.base = base
+        self.fields = fields
+    }
+
     /// The fields the user changed.
     var changedFields: [CardField] {
         CardField.allCases.filter { fields.differs(from: base, in: $0) }
@@ -240,6 +246,8 @@ final class CardEditor: ObservableObject {
     @Published private(set) var dueDatePick: Date
     /// When the server last changed the card, of the copies the sheet has seen; an older copy is ignored.
     private var lastModified: Int?
+    /// The window the sheet is in, whose undo list a save goes on (#213). Set by the sheet.
+    weak var window: BoardWindow?
     /// The checklist items being saved, one after another.
     private var ticks: Task<Void, Never>?
 
@@ -352,12 +360,14 @@ final class CardEditor: ObservableObject {
         // A checklist item still being saved goes first, so this starts from what it saved.
         await ticks?.value
         do {
-            let saved = try await appState.saveCard(draft, cardId: cardId, boardId: boardId, stackId: stackId)
+            let sent = draft
+            let saved = try await appState.saveCard(sent, cardId: cardId, boardId: boardId, stackId: stackId)
             lastModified = saved.lastModified ?? lastModified
             if saved.stackId != 0 {
                 stackId = saved.stackId
             }
             draft = CardDraft(card: saved)
+            recordUndo(of: sent, saved: saved)
         } catch let found as CardConflict {
             conflict = found
             return false
@@ -374,6 +384,17 @@ final class CardEditor: ObservableObject {
         guard await appState.addComment(comment, toCardId: cardId) != nil else { return false }
         commentDraft = ""
         return true
+    }
+
+    /// Puts a save on the window's undo list (#213): undoing it puts back the fields the user changed, as they were
+    /// before.
+    private func recordUndo(of sent: CardDraft, saved: Card) {
+        let after = CardEdits(card: saved)
+        var before = after
+        for field in sent.changedFields {
+            before.take(field, from: sent.base)
+        }
+        window?.cardWasSaved(cardId: cardId, boardId: boardId, stackId: stackId, before: before, after: after)
     }
 
     static var commentTooLongMessage: String {

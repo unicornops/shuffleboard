@@ -11,6 +11,8 @@ import Foundation
 @MainActor
 final class BoardWindow: ObservableObject {
     let app: AppState
+    /// Undo and redo of the changes made in this window (#213).
+    let undo: BoardUndo
 
     /// The open board; changing it clears the card selection and opens the board's lists in `AppState`.
     @Published var selectedBoardId: Int? {
@@ -18,8 +20,9 @@ final class BoardWindow: ObservableObject {
             guard selectedBoardId != oldValue else { return }
             selectedCardId = nil
             newCardListId = nil
-            // A card's sheet belongs to its board.
+            // A card's sheet belongs to its board, and so do the changes to undo (#213).
             openedCard = nil
+            undo.clear()
             app.window(self, opened: selectedBoardId)
         }
     }
@@ -54,6 +57,7 @@ final class BoardWindow: ObservableObject {
     /// A window on `boardId`, or on the board the app opens by default (see `AppState.boardToOpen`).
     init(app: AppState, boardId: Int? = nil) {
         self.app = app
+        self.undo = BoardUndo(app: app)
         app.register(self)
         self.selectedBoardId = boardId.flatMap { app.canOpen($0) ? $0 : nil } ?? app.boardToOpen
         // Property observers don't run in an initialiser.
@@ -97,9 +101,10 @@ final class BoardWindow: ObservableObject {
         selectedBoardId = app.boardToOpen
     }
 
-    /// The app switched accounts: a new account's boards start unfiltered.
+    /// The app switched accounts: a new account's boards start unfiltered, with nothing to undo.
     func sessionDidReset() {
         cardFilter = CardFilter()
+        undo.clear()
     }
 
     func selectBoard(_ board: Board) {
@@ -297,25 +302,19 @@ extension BoardWindow {
     func moveSelectedCard(_ direction: CardDirection) async {
         guard canMoveSelectedCard, let boardId = selectedBoardId, let card = selectedCard,
               let destination = stacks.destination(movingCard: card.id, direction) else { return }
-        await app.reorderCard(
-            boardId: boardId,
-            fromStackId: card.stackId,
-            cardId: card.id,
-            toStackId: destination.stackId,
-            order: destination.order
-        )
+        await moveCard(card.id, from: card.stackId, to: destination.stackId, at: destination.order, boardId: boardId)
     }
 
     func toggleSelectedCardDone() async {
         guard canChangeSelectedCard, let boardId = selectedBoardId, let card = selectedCard else { return }
-        await app.setCardDone(boardId: boardId, card: card, done: !card.isDone)
+        await setDone(card, done: !card.isDone, boardId: boardId)
     }
 
     /// Archives the selected card and selects the one after it (or before it, at the end of the list).
     func archiveSelectedCard() async {
         guard canChangeSelectedCard, let boardId = selectedBoardId, let card = selectedCard else { return }
         let next = cardAfterRemoving(card)
-        await app.archiveCard(card, boardId: boardId)
+        await archive(card, boardId: boardId)
         if selectedCardId == card.id, selectedBoardId == boardId, selectedCard == nil {
             selectedCardId = next
         }

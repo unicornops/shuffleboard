@@ -6,6 +6,7 @@ import SwiftUI
 struct ArchivedCardsSheet: View {
     let board: Board
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var window: BoardWindow
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var model = ArchivedCardsModel()
@@ -90,7 +91,7 @@ struct ArchivedCardsSheet: View {
             }
             Spacer()
             Button("Unarchive") {
-                Task { await model.unarchive(card, boardId: board.id, from: appState) }
+                Task { await model.unarchive(card, boardId: board.id, in: window) }
             }
             .disabled(model.unarchiving.contains(card.id))
             .accessibilityLabel("Unarchive \(card.title)")

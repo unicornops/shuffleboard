@@ -6,6 +6,8 @@ struct BoardSheet: View {
     var board: Board?
     var onDismiss: () -> Void
     @EnvironmentObject private var appState: AppState
+    /// Renaming goes on the window's undo list (#213).
+    @EnvironmentObject private var window: BoardWindow
     @Environment(\.dismiss) private var dismiss
     @State private var title: String
     @State private var color: String
@@ -61,7 +63,7 @@ struct BoardSheet: View {
             defer { isSaving = false }
             do {
                 if let board {
-                    try await appState.updateBoard(id: board.id, title: t, color: color)
+                    try await window.editBoard(board.id, title: t, color: color)
                 } else {
                     try await appState.createBoard(title: t, color: color)
                 }

@@ -170,6 +170,9 @@
     "Archived" : {},
     "Archived Cards" : {},
     "Assign" : {},
+    "Assign Person" : {
+      "comment" : "Undo and redo name: Edit > Undo Assign Person."
+    },
     "Assign someone to this card" : {},
     "Assigned to" : {},
     "Assigned to %@" : {
@@ -282,6 +285,7 @@
     "Couldn't open the files you chose." : {},
     "Couldn't post the comment." : {},
     "Couldn't reach %@. Check the address and your connection." : {},
+    "Couldn't redo the change." : {},
     "Couldn't refresh your boards." : {},
     "Couldn't remove the attachment." : {},
     "Couldn't remove the label from the card." : {},
@@ -299,6 +303,7 @@
     "Couldn't unarchive the board." : {},
     "Couldn't unarchive the card." : {},
     "Couldn't unassign the card." : {},
+    "Couldn't undo the change." : {},
     "Couldn't upload “%@”." : {
       "comment" : "The file's name is in quotes."
     },
@@ -309,6 +314,9 @@
     "Deck API Reference" : {},
     "Delete" : {},
     "Delete %@" : {},
+    "Delete Board" : {
+      "comment" : "Undo and redo name: Edit > Undo Delete Board."
+    },
     "Delete Card…" : {},
     "Delete List…" : {},
     "Delete board?" : {},
@@ -444,7 +452,13 @@
     "Marked %@ as done." : {},
     "Marked %@ as not done." : {},
     "Marks a card as done, or as not done." : {},
+    "Move Card" : {
+      "comment" : "Undo and redo name: Edit > Undo Move Card."
+    },
     "Move Down" : {},
+    "Move List" : {
+      "comment" : "Undo and redo name: Edit > Undo Move List."
+    },
     "Move Up" : {},
     "Move to Next List" : {},
     "Move to Previous List" : {},
@@ -515,12 +529,21 @@
     "Reload your boards from the server" : {},
     "Remove" : {},
     "Remove %@" : {},
+    "Remove Label" : {
+      "comment" : "Undo and redo name: Edit > Undo Remove Label."
+    },
     "Remove Label %@" : {},
     "Remove attachment" : {},
     "Remove attachment?" : {},
-    "Remove label" : {},
     "Remove their access to this board" : {},
+    "Remove this label from the card" : {},
     "Removed" : {},
+    "Rename Board" : {
+      "comment" : "Undo and redo name: Edit > Undo Rename Board."
+    },
+    "Rename Card" : {
+      "comment" : "Undo and redo name: Edit > Undo Rename Card."
+    },
     "Rename List" : {},
     "Rename or recolour" : {},
     "Rename this board or change its colour" : {},
@@ -609,6 +632,7 @@
     "That list isn't on the board you chose. Choose one of the board's lists." : {},
     "The account used last" : {},
     "The board %@ has no lists to add a card to." : {},
+    "The card was changed somewhere else since, so it was left as it is." : {},
     "The card's activity can't be shown until the server can be reached." : {},
     "The certificate of %@ has expired or isn't valid yet. Check that this Mac's date and time are right; if they are, the server's administrator needs to renew the certificate." : {},
     "The comment will be permanently deleted." : {},
@@ -676,8 +700,14 @@
     "Try Again" : {},
     "Unarchive" : {},
     "Unarchive %@" : {},
+    "Unarchive Card" : {
+      "comment" : "Undo and redo name: Edit > Undo Unarchive Card."
+    },
     "Unassign" : {},
     "Unassign %@" : {},
+    "Unassign Person" : {
+      "comment" : "Undo and redo name: Edit > Undo Unassign Person."
+    },
     "Unknown" : {
       "comment" : "A share with no name\nNo version or build number"
     },

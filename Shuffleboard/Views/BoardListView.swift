@@ -83,7 +83,7 @@ struct BoardListView: View {
                 Button("Delete", role: .destructive) {
                     guard let boardId = pendingBoardDelete else { return }
                     pendingBoardDelete = nil
-                    Task { await appState.deleteBoard(id: boardId) }
+                    Task { await window.deleteBoard(boardId) }
                 }
                 Button("Cancel", role: .cancel) {
                     pendingBoardDelete = nil

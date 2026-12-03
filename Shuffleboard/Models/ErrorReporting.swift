@@ -58,6 +58,10 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
     case removingAttachment
     case restoringAttachment
 
+    /// Edit > Undo or Redo (#213), whichever change it was.
+    case undoing
+    case redoing
+
     /// Every context, with an example name where one is needed; the tests walk these.
     static let allCases: [Self] = [
         .refreshingBoards, .creatingBoard, .savingBoard, .duplicatingBoard, .archivingBoard, .unarchivingBoard,
@@ -70,6 +74,7 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
         .loadingComments, .postingComment, .savingComment, .deletingComment, .loadingActivity,
         .loadingAttachments, .uploadingAttachment("notes.pdf"), .downloadingAttachment("notes.pdf"),
         .removingAttachment, .restoringAttachment,
+        .undoing, .redoing,
     ]
 
     /// Whether this only reads from the server. A load that fails because the server can't be reached needs no
@@ -88,7 +93,7 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
     /// What failed, as a sentence: "Couldn't move the card."
     var summary: String {
         boardSummary ?? listSummary ?? cardSummary ?? labelSummary ?? sharingSummary ?? commentSummary
-            ?? attachmentSummary ?? String(localized: "Something went wrong.")
+            ?? attachmentSummary ?? undoSummary ?? String(localized: "Something went wrong.")
     }
 
     private var boardSummary: String? {
@@ -160,6 +165,14 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
         case .savingComment: String(localized: "Couldn't save the comment.")
         case .deletingComment: String(localized: "Couldn't delete the comment.")
         case .loadingActivity: String(localized: "Couldn't load the card's activity.")
+        default: nil
+        }
+    }
+
+    private var undoSummary: String? {
+        switch self {
+        case .undoing: String(localized: "Couldn't undo the change.")
+        case .redoing: String(localized: "Couldn't redo the change.")
         default: nil
         }
     }
