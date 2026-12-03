@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/unicornops/shuffleboard/compare/v0.29.2...v0.30.0) (2026-12-03)
+
+
+### Features
+
+* undo and redo (⌘Z / ⇧⌘Z) for card, list and board changes ([#251](https://github.com/unicornops/shuffleboard/issues/251)) ([644f24a](https://github.com/unicornops/shuffleboard/commit/644f24a451c4f01f817cf618252f1093eb76960f))
+
 ## [0.29.2](https://github.com/unicornops/shuffleboard/compare/v0.29.1...v0.29.2) (2026-12-03)
 
 
