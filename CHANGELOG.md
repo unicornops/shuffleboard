@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.2](https://github.com/unicornops/shuffleboard/compare/v0.29.1...v0.29.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cards:** the card sheet never loses or silently overwrites work ([#247](https://github.com/unicornops/shuffleboard/issues/247)) ([3e97bc0](https://github.com/unicornops/shuffleboard/commit/3e97bc08545f533fca30b505f85c36e317943685)), closes [#211](https://github.com/unicornops/shuffleboard/issues/211)
+
 ## [0.29.1](https://github.com/unicornops/shuffleboard/compare/v0.29.0...v0.29.1) (2026-12-02)
 
 
