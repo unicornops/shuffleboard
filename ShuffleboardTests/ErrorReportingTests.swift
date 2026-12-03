@@ -411,10 +411,10 @@ final class ErrorReportingTests: XCTestCase {
     func testAFailedCardSaveIsForTheSheet() async throws {
         let app = await makeApp()
         setAnswer(.status(404))
-        let edits = CardEdits(title: "Renamed", description: "", startDate: nil, dueDate: nil, isDone: false)
+        var draft = try CardDraft(card: card())
+        draft.fields.title = "Renamed"
 
-        let card = try card()
-        let refused = await failure { try await app.updateCard(boardId: 1, stackId: 10, card: card, edits: edits) }
+        let refused = await failure { _ = try await app.saveCard(draft, cardId: 5, boardId: 1, stackId: 10) }
 
         XCTAssertEqual(refused?.summary, "Couldn't save the card.")
         XCTAssertEqual(refused?.reason, FailureReason.text(forStatus: 404))

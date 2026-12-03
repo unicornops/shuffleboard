@@ -128,12 +128,15 @@ final class ServerAppStateTests: XCTestCase {
         XCTAssertEqual(app.window.stacks.stack(holding: card.id)?.id, done.id, "Card snapped back after a refresh")
 
         let moved = try XCTUnwrap(app.window.stacks.stack(holding: card.id)?.activeCards.first { $0.id == card.id })
-        try await app.updateCard(
-            boardId: board.id,
-            stackId: done.id,
-            card: moved,
-            edits: CardEdits(title: "Shipped", description: "Release notes", startDate: nil, dueDate: nil, isDone: true)
+        var draft = CardDraft(card: moved)
+        draft.fields = CardEdits(
+            title: "Shipped",
+            description: "Release notes",
+            startDate: nil,
+            dueDate: nil,
+            isDone: true
         )
+        _ = try await app.saveCard(draft, cardId: moved.id, boardId: board.id, stackId: done.id)
         let edited = try XCTUnwrap(app.window.stacks.stack(holding: card.id)?.activeCards.first { $0.id == card.id })
         XCTAssertEqual(edited.title, "Shipped")
         XCTAssertEqual(edited.description, "Release notes")
@@ -274,6 +277,56 @@ final class ServerAppStateTests: XCTestCase {
                 [card.id],
                 "Card added elsewhere not picked up"
             )
+        }
+    }
+
+    /// The card sheet saves only what the user changed, onto the card as the server has it now (#211): a description
+    /// changed elsewhere while the sheet is open survives saving a due date, a title changed in both places is a
+    /// conflict rather than an overwrite, and Mark as Done keeps a title changed elsewhere.
+    func testSavingTheCardSheetKeepsChangesMadeElsewhere() async throws {
+        let app = try await signedInApp()
+        let other = try await server.api(for: TestServer.alice)
+        try await withTemporaryBoard(other) { board in
+            let stack = try await other.createStack(boardId: board.id, title: "To do")
+            let created = try await other.createCard(boardId: board.id, stackId: stack.id, title: "Shared")
+            await app.loadBoards()
+            app.window.selectBoard(board)
+            await app.loadStacks(boardId: board.id)
+            let opened = try XCTUnwrap(app.window.stacks.first?.activeCards.first { $0.id == created.id })
+            let editor = CardEditor(card: opened, boardId: board.id)
+
+            var elsewhere = try await other.getCard(boardId: board.id, stackId: stack.id, cardId: created.id)
+            elsewhere.description = "Written in the browser"
+            _ = try await other.updateCard(boardId: board.id, stackId: stack.id, card: elsewhere)
+            let due = try XCTUnwrap(DeckDate.parse("2030-01-02T09:00:00+00:00"))
+            editor.hasDueDate = true
+            editor.dueDate = due
+            let saved = await editor.save(with: app)
+            XCTAssertTrue(saved, editor.saveError ?? "")
+            var now = try await other.getCard(boardId: board.id, stackId: stack.id, cardId: created.id)
+            XCTAssertEqual(now.description, "Written in the browser", "Saving a due date overwrote the description")
+            XCTAssertEqual(now.dueDate, due)
+
+            // The same field changed in both places: nothing is sent until the user chooses.
+            let second = CardEditor(card: now, boardId: board.id)
+            now.title = "Renamed elsewhere"
+            _ = try await other.updateCard(boardId: board.id, stackId: stack.id, card: now)
+            second.draft.fields.title = "Renamed here"
+            let overwrote = await second.save(with: app)
+            XCTAssertFalse(overwrote)
+            XCTAssertEqual(second.conflict?.fields, [.title])
+            now = try await other.getCard(boardId: board.id, stackId: stack.id, cardId: created.id)
+            XCTAssertEqual(now.title, "Renamed elsewhere")
+
+            // Mark as Done from the board, whose copy of the card is older than the title.
+            let onBoard = try XCTUnwrap(app.window.stacks.first?.activeCards.first { $0.id == created.id })
+            XCTAssertNotEqual(onBoard.title, "Renamed elsewhere")
+            await app.setCardDone(boardId: board.id, card: onBoard, done: true)
+            XCTAssertNil(app.actionError)
+            now = try await other.getCard(boardId: board.id, stackId: stack.id, cardId: created.id)
+            XCTAssertTrue(now.isDone)
+            XCTAssertEqual(now.title, "Renamed elsewhere", "Mark as Done reverted the title")
+            XCTAssertEqual(now.description, "Written in the browser")
         }
     }
 

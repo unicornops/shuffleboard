@@ -418,7 +418,111 @@ final class MainFlowUITests: XCTestCase {
         } else {
             XCTAssertFalse(activity.waitForExistence(timeout: 5), "An Activity section without the Activity app")
         }
-        app.find(.button, "Cancel").click()
+        // Nothing unsaved: the button closes rather than cancels (#211).
+        app.find(.button, "Close").click()
+    }
+
+    // MARK: - Never losing work (#211)
+
+    /// Escape closes an unchanged card at once, but asks before throwing an edited description away.
+    func testEscapeAsksBeforeDiscardingAnEditedDescription() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        let card = try await alice.createCard(board: board.id, stack: stack, "Long notes")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        app.card("Long notes").waitToAppear().click()
+        let title = app.find(.textField, "card title").waitToAppear("Card sheet did not open")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10), "Escape did not close an unchanged card")
+
+        app.card("Long notes").click()
+        let description = app.find(.textView, "card description").waitToAppear("No description field")
+        description.click()
+        description.typeText("A long draft that must not be lost")
+        app.find(.textField, "card title").click()
+        app.typeKey(.escape, modifierFlags: [])
+        let discard = confirmationButton("Discard", "Escape closed an edited card without asking")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "The card closed before the answer")
+        discard.click()
+        XCTAssertTrue(
+            app.find(.textField, "card title").waitForNonExistence(timeout: 10),
+            "Discard did not close the card"
+        )
+        let saved = try await alice.card(board: board.id, stack: stack, card: card)
+        XCTAssertEqual(saved["description"] as? String ?? "", "", "Discarded changes were saved")
+    }
+
+    /// Command-Return in the comment field posts the comment and leaves the card open; elsewhere it saves the card.
+    func testCommandReturnInTheCommentFieldPostsTheComment() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        _ = try await alice.createCard(board: board.id, stack: stack, "Discuss")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        app.card("Discuss").waitToAppear().click()
+        let composer = app.find(.textField, "new comment").waitToAppear("No comment field on the card")
+        composer.click()
+        composer.typeText("Posted from the keyboard")
+        XCTAssertTrue(app.find(.button, "Cancel").exists, "A comment being written doesn't count as unsaved")
+        app.typeKey(.return, modifierFlags: .command)
+        app.staticTexts["Posted from the keyboard"].waitToAppear("Command-Return did not post the comment")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "Command-Return closed the card")
+        app.find(.button, "Close").waitToAppear("The posted comment still counts as unsaved").click()
+    }
+
+    /// A ticked checklist item is saved straight away, so Escape doesn't lose it.
+    func testATickedChecklistItemIsKeptAfterEscape() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        let card = try await alice.createCard(
+            board: board.id,
+            stack: stack,
+            "Shopping",
+            description: "- [ ] Milk\n- [ ] Eggs"
+        )
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        app.card("Shopping").waitToAppear().click()
+        app.find(.textField, "card title").waitToAppear("Card sheet did not open")
+        app.checkBoxes["Eggs"].waitToAppear("Checklist item not shown").click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(
+            app.find(.textField, "card title").waitForNonExistence(timeout: 10),
+            "Escape did not close the card after a tick, which isn't an unsaved change"
+        )
+        try await eventually("The tick was not saved") {
+            try await alice.card(board: board.id, stack: stack, card: card)["description"] as? String
+                == "- [ ] Milk\n- [x] Eggs"
+        }
+    }
+
+    /// The issue's first case, against a real server: the description is changed elsewhere while the card is open,
+    /// and saving a due date in the app keeps it.
+    func testSavingADateKeepsADescriptionChangedElsewhere() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        let card = try await alice.createCard(board: board.id, stack: stack, "Shared card", description: "Before")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        app.card("Shared card").waitToAppear().click()
+        app.find(.textField, "card title").waitToAppear("Card sheet did not open")
+        try await alice.setDescription("Written in the browser", board: board.id, stack: stack, card: card)
+        app.element("has due date").waitToAppear().click()
+        app.find(.button, "Save").click()
+        XCTAssertTrue(
+            app.find(.textField, "card title").waitForNonExistence(timeout: 15),
+            "Saving did not close the card"
+        )
+        try await eventually("The due date was not saved") {
+            try await alice.card(board: board.id, stack: stack, card: card)["duedate"] is String
+        }
+        let saved = try await alice.card(board: board.id, stack: stack, card: card)
+        XCTAssertEqual(saved["description"] as? String, "Written in the browser", "Saving overwrote the description")
     }
 
     // MARK: - Windows (#160)
@@ -492,7 +596,7 @@ final class MainFlowUITests: XCTestCase {
         composer.typeText("now")
         app.find(.button, "Comment").click()
         app.staticTexts["Over to @Bob Example now"].waitToAppear("The mention is not shown by name")
-        app.find(.button, "Cancel").click()
+        app.find(.button, "Close").click()
     }
 
     // MARK: - Offline (#156)
@@ -523,6 +627,8 @@ final class MainFlowUITests: XCTestCase {
         app.card("Still here offline").click()
         app.element("card read-only notice").waitToAppear("The card's sheet doesn't say it's read-only")
         XCTAssertFalse(app.find(.textField, "card title").isEnabled, "The card's title can still be edited")
+        // Save stays, turned off, so it's clear changes wait for the server (#211).
+        XCTAssertFalse(app.find(.button, "Save").isEnabled, "Save is on while the server can't be reached")
         app.find(.button, "Close").click()
 
         // Opened again with the server still away: the board from the Mac, straight away.
@@ -561,6 +667,14 @@ final class MainFlowUITests: XCTestCase {
         app.find(.button, "Save").click()
         app.element("card save error").waitToAppear("No error beside Save for the card that couldn't be saved")
         XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't saved")
+
+        // Archiving fails too: the sheet stays open and says why (#211).
+        app.sheets.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -3000)
+        app.find(.button, "Archive Card").waitToAppear("No Archive Card button").click()
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Couldn't archive the card."))
+            .firstMatch.waitToAppear("No banner for the card that couldn't be archived")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't archived")
     }
 
     // MARK: - Labels
@@ -621,7 +735,7 @@ final class MainFlowUITests: XCTestCase {
             .waitToAppear("Removed attachment can't be restored").click()
         try await eventually("Attachment not restored on the server") { try await deletedAt() == 0 }
         app.find(.button, "Remove notes.txt").waitToAppear("Restored attachment not shown as attached")
-        app.find(.button, "Cancel").click()
+        app.find(.button, "Close").click()
     }
 
     /// Start dates (#138), on Deck 1.18 and later; older versions have none, so the sheet doesn't offer them.
@@ -637,7 +751,7 @@ final class MainFlowUITests: XCTestCase {
         app.element("has due date").waitToAppear()
         guard server.deck(atLeast: "1.18") else {
             XCTAssertFalse(app.element("has start date").exists, "Start date offered on Deck \(server.deckVersion)")
-            app.find(.button, "Cancel").click()
+            app.find(.button, "Close").click()
             return
         }
         // Starts today at 9:00, due tomorrow at 9:00: the defaults.

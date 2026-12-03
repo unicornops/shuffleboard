@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// A card, to read and edit. Its own fields (title, description, dates, done) are edited in a draft and saved with
+/// Save; labels, assignees, attachments, comments and checklist ticks are saved straight away (#211). Nothing typed
+/// is lost without asking: closing the sheet, archiving the card or opening another card over it asks first while
+/// the draft has changes or a comment is being written.
 struct CardDetailSheet: View {
     let card: Card
     let boardId: Int
@@ -10,16 +14,11 @@ struct CardDetailSheet: View {
     @EnvironmentObject private var window: BoardWindow
     @Environment(\.dismiss) private var dismiss
 
-    @State private var title: String
-    @State private var description: String
+    /// The draft and saving it.
+    @StateObject private var editor: CardEditor
     /// Showing the plain-text editor rather than the rendered Markdown.
     @State private var isEditingDescription: Bool
-    @State private var hasStartDate: Bool
-    @State private var startDate: Date
-    @State private var hasDueDate: Bool
-    @State private var dueDate: Date
-    @State private var isDone: Bool
-    @State private var isSaving = false
+    @State private var isArchiving = false
     @State private var showDeleteConfirmation = false
     @State private var showCreateLabel = false
     @State private var newLabelTitle = ""
@@ -34,9 +33,8 @@ struct CardDetailSheet: View {
     @State private var isUploadingAttachment = false
     @State private var showFileImporter = false
     @State private var attachmentError: String?
-    @State private var saveError: String?
 
-    /// Nothing can be changed while the server can't be reached (#156).
+    /// Nothing can be saved while the server can't be reached (#156); the draft is kept meanwhile (#211).
     private var isReadOnly: Bool {
         appState.isReadOnly
     }
@@ -46,10 +44,9 @@ struct CardDetailSheet: View {
         return b
     }
 
-    /// Latest card from stacks so label assign/remove updates in the sheet.
+    /// The card as the board has it now, in whichever list, so changes made elsewhere show in the sheet.
     private var currentCard: Card? {
-        guard let stack = window.stacks.first(where: { $0.id == card.stackId }) else { return nil }
-        return stack.cards?.first(where: { $0.id == card.id })
+        window.stacks.lazy.compactMap { $0.cards?.first { $0.id == card.id } }.first
     }
 
     private var cardLabels: [DeckLabel] {
@@ -72,54 +69,92 @@ struct CardDetailSheet: View {
         self.card = card
         self.boardId = boardId
         self.onDismiss = onDismiss
-        _title = State(initialValue: card.title)
-        _description = State(initialValue: card.description ?? "")
+        _editor = StateObject(wrappedValue: CardEditor(card: card, boardId: boardId))
         _isEditingDescription = State(initialValue: (card.description ?? "").isEmpty)
-        _hasStartDate = State(initialValue: card.startDate != nil)
-        _startDate = State(initialValue: card.startDate ?? Self.defaultStartDate())
-        _hasDueDate = State(initialValue: card.dueDate != nil)
-        _dueDate = State(initialValue: card.dueDate ?? Self.defaultDueDate())
-        _isDone = State(initialValue: card.isDone)
         _attachments = State(initialValue: card.attachments)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Button(isReadOnly ? "Close" : "Cancel") {
-                        dismiss()
-                        onDismiss()
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if !isReadOnly {
-                        saveButton
-                    }
-                }
-                // Beside Save, above the form, so it can't be scrolled out of sight (#214).
-                if let saveError {
-                    Label(saveError, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("card save error")
+        content
+            // Only the Close or Cancel button closes it, so unsaved changes are asked about.
+            .interactiveDismissDisabled(editor.hasUnsavedChanges)
+            .onAppear {
+                window.cardEditor = editor
+            }
+            // A refresh of the board shows changes made elsewhere in the fields the user hasn't changed.
+            .onChange(of: currentCard.map { CardEdits(card: $0) }) {
+                if let currentCard {
+                    editor.catchUp(with: currentCard)
                 }
             }
-            .padding()
+            // A notification, a shortcut or a link opens something else in this window: ask first.
+            .onChange(of: window.cardWaitingToOpen?.id) { _, waiting in
+                if waiting != nil {
+                    editor.exitAwaitingAnswer = .openOther
+                }
+            }
+            .sheet(item: $editor.conflict) { conflict in
+                CardConflictSheet(
+                    conflict: conflict,
+                    mine: editor.draft.fields,
+                    onChoose: { keepingMine in
+                        editor.settleConflict(keepingMine: keepingMine)
+                        save(then: editor.exitAfterSave)
+                    },
+                    onCancel: {
+                        editor.conflict = nil
+                        // Back to the card: what was waiting to open over it isn't opened.
+                        if editor.exitAfterSave == .openOther {
+                            window.cancelWaitingOpen()
+                        }
+                    }
+                )
+            }
+            .confirmationDialog(
+                "Discard changes?",
+                isPresented: Binding(
+                    get: { editor.exitAwaitingAnswer != nil },
+                    set: {
+                        if !$0 {
+                            editor.exitAwaitingAnswer = nil
+                        }
+                    }
+                ),
+                presenting: editor.exitAwaitingAnswer
+            ) { exit in
+                if !isReadOnly, editor.canSave {
+                    Button("Save") {
+                        save(then: exit)
+                    }
+                }
+                Button("Discard", role: .destructive) {
+                    perform(exit)
+                }
+                Button("Cancel", role: .cancel) {
+                    if exit == .openOther {
+                        window.cancelWaitingOpen()
+                    }
+                }
+            } message: { _ in
+                if isReadOnly {
+                    Text("This card has changes that can't be saved until the server is back.")
+                } else {
+                    Text("This card has changes that haven't been saved.")
+                }
+            }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            header
             Divider()
 
             Form {
                 if isReadOnly {
                     Section {
-                        Label(
-                            "The server can't be reached, so this card can't be changed until it can.",
-                            systemImage: "wifi.slash"
-                        )
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("card read-only notice")
+                        readOnlyNotice
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("card read-only notice")
                     }
                 }
                 formSections
@@ -152,8 +187,7 @@ struct CardDetailSheet: View {
                     // On failure stay open so the error banner is shown alongside the card.
                     if deleted {
                         await MainActor.run {
-                            dismiss()
-                            onDismiss()
+                            close()
                         }
                     }
                 }
@@ -188,11 +222,47 @@ struct CardDetailSheet: View {
         }
     }
 
+    /// Offline or in maintenance mode (#156, #211): true of both, and whether or not there are changes yet.
+    @ViewBuilder
+    private var readOnlyNotice: some View {
+        if editor.hasUnsavedChanges {
+            Label("Your changes are kept and can be saved when the server is back.", systemImage: "wifi.slash")
+        } else {
+            Label("This card can't be changed until the server is back.", systemImage: "wifi.slash")
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                // "Cancel" throws changes away (after asking); with none, there's nothing to cancel.
+                Button(editor.hasUnsavedChanges ? "Cancel" : "Close") {
+                    requestExit(.close)
+                }
+                .keyboardShortcut(.cancelAction)
+                Spacer()
+                saveButton
+            }
+            // Beside Save, above the form, so it can't be scrolled out of sight (#214).
+            if let saveError = editor.saveError {
+                Label(saveError, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("card save error")
+            }
+        }
+        .padding()
+    }
+
+    /// Shown offline too, but off, so it's clear the changes are waiting for the server (#211).
     private var saveButton: some View {
         Button {
-            save()
+            save(then: .close)
         } label: {
-            if isSaving {
+            if editor.isSaving {
                 ProgressView()
                     .scaleEffect(0.8)
                     .frame(minWidth: 44)
@@ -201,14 +271,15 @@ struct CardDetailSheet: View {
             }
         }
         .buttonStyle(.borderedProminent)
-        .keyboardShortcut(.return, modifiers: .command)
-        .disabled(isSaving || title.isEmpty || !edits.datesAreInOrder)
+        // In the comment field, Command-Return posts the comment instead.
+        .keyboardShortcut(editor.isComposingComment ? nil : KeyboardShortcut(.return, modifiers: .command))
+        .disabled(isReadOnly || !editor.canSave)
     }
 
     @ViewBuilder
     private var formSections: some View {
         Section("Title") {
-            TextField("Title", text: $title)
+            TextField("Title", text: $editor.draft.fields.title)
                 .accessibilityIdentifier("card title")
                 .disabled(isReadOnly)
         }
@@ -243,7 +314,7 @@ struct CardDetailSheet: View {
                 .disabled(isReadOnly)
         }
         Section("Comments") {
-            CardCommentsView(card: card)
+            CardCommentsView(card: card, draft: $editor.commentDraft, isComposing: $editor.isComposingComment)
         }
         if !appState.activityIsUnavailable {
             Section("Activity") {
@@ -258,15 +329,69 @@ struct CardDetailSheet: View {
     private var cardActions: some View {
         Section {
             Button("Archive Card") {
-                Task {
-                    await appState.archiveCard(currentCard ?? card, boardId: boardId)
-                    dismiss()
-                    onDismiss()
-                }
+                requestExit(.archive)
             }
+            .disabled(isArchiving)
             .help("Hide the card from the board; restore it from Archived Cards")
             Button("Delete Card\u{2026}", role: .destructive) {
                 showDeleteConfirmation = true
+            }
+        }
+    }
+}
+
+// MARK: - Leaving the sheet (#211)
+
+extension CardDetailSheet {
+    /// Leaves the sheet, asking first if that would lose unsaved changes.
+    private func requestExit(_ exit: CardSheetExit) {
+        if editor.hasUnsavedChanges {
+            editor.exitAwaitingAnswer = exit
+        } else {
+            perform(exit)
+        }
+    }
+
+    /// Leaves the sheet as asked, with nothing (more) to save.
+    private func perform(_ exit: CardSheetExit) {
+        switch exit {
+        case .close:
+            close()
+
+        case .archive:
+            archive()
+
+        case .openOther:
+            // Closes the sheet and opens what was waiting.
+            Task { @MainActor in
+                await window.continueWaitingOpen()
+            }
+        }
+    }
+
+    private func close() {
+        window.cancelWaitingOpen()
+        dismiss()
+        onDismiss()
+    }
+
+    /// Archives the card and closes the sheet; if archiving fails, the sheet stays open and the banner says why.
+    private func archive() {
+        isArchiving = true
+        Task { @MainActor in
+            defer { isArchiving = false }
+            if await appState.archiveCard(currentCard ?? card, boardId: boardId) {
+                close()
+            }
+        }
+    }
+
+    /// Saves the card (and posts the comment being written), then leaves as asked. On a conflict the sheet asks
+    /// which version to keep, then saves again; on a failure it stays open and says why.
+    private func save(then exit: CardSheetExit) {
+        Task { @MainActor in
+            if await editor.save(with: appState, then: exit) {
+                perform(exit)
             }
         }
     }
@@ -331,17 +456,19 @@ extension CardDetailSheet {
 
     @ViewBuilder
     private var descriptionContent: some View {
+        let description = editor.draft.fields.description
         if isEditingDescription, !isReadOnly {
-            TextEditor(text: $description)
+            TextEditor(text: $editor.draft.fields.description)
                 .frame(minHeight: 120)
                 .font(.body)
+                .accessibilityIdentifier("card description")
         } else if description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text("No description")
                 .foregroundStyle(.secondary)
         } else {
-            // Ticking a checklist item edits the draft; it's saved with the card.
+            // A tick is saved straight away, as in Deck's web page (#211).
             MarkdownView(text: description, onToggleTask: isReadOnly ? nil : { line in
-                description = Markdown.togglingTask(atLine: line, in: description)
+                editor.toggleTask(atLine: line, with: appState)
             })
         }
     }
@@ -352,47 +479,24 @@ extension CardDetailSheet {
         VStack(alignment: .leading, spacing: 8) {
             // Deck before 1.18 has no start dates.
             if appState.supportsStartDates || card.startDate != nil {
-                Toggle("Has a start date", isOn: $hasStartDate)
+                Toggle("Has a start date", isOn: $editor.hasStartDate)
                     .accessibilityIdentifier("has start date")
-                if hasStartDate {
-                    DatePicker("Start", selection: $startDate, displayedComponents: [.date, .hourAndMinute])
+                if editor.hasStartDate {
+                    DatePicker("Start", selection: $editor.startDate, displayedComponents: [.date, .hourAndMinute])
                 }
             }
-            Toggle("Has a due date", isOn: $hasDueDate)
+            Toggle("Has a due date", isOn: $editor.hasDueDate)
                 .accessibilityIdentifier("has due date")
-            if hasDueDate {
-                DatePicker("Due", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+            if editor.hasDueDate {
+                DatePicker("Due", selection: $editor.dueDate, displayedComponents: [.date, .hourAndMinute])
             }
-            if !edits.datesAreInOrder {
+            if !editor.draft.fields.datesAreInOrder {
                 Label(CardEdits.datesOutOfOrderMessage, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-            Toggle("Done", isOn: $isDone)
+            Toggle("Done", isOn: $editor.draft.fields.isDone)
         }
-    }
-
-    /// What Save sends.
-    private var edits: CardEdits {
-        CardEdits(
-            title: title,
-            description: description,
-            startDate: hasStartDate ? startDate : nil,
-            dueDate: hasDueDate ? dueDate : nil,
-            isDone: isDone
-        )
-    }
-
-    /// Today at 9:00, the starting point when adding a start date.
-    private static func defaultStartDate(now: Date = Date()) -> Date {
-        Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
-    }
-
-    /// Tomorrow at 9:00, the starting point when adding a due date.
-    private static func defaultDueDate(now: Date = Date()) -> Date {
-        let calendar = Calendar.current
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
     // MARK: - Attachments UI
@@ -517,6 +621,12 @@ extension CardDetailSheet {
 
         // 1. Try full card fetch (may include attachments inline)
         let fullCard = await appState.getFullCard(boardId: boardId, stackId: card.stackId, cardId: card.id)
+        // The server's copy is newer than the board's: show it in the fields the user hasn't changed yet.
+        if let fullCard {
+            await MainActor.run {
+                editor.catchUp(with: fullCard)
+            }
+        }
         if let atts = fullCard?.attachments, !atts.isEmpty {
             loaded = atts
         }
@@ -693,27 +803,6 @@ extension CardDetailSheet {
             },
             onCancel: { showCreateLabel = false }
         )
-    }
-
-    private func save() {
-        isSaving = true
-        saveError = nil
-        Task { @MainActor in
-            defer { isSaving = false }
-            do {
-                // Start from the latest copy of the card so changes made since the sheet opened are kept.
-                try await appState.updateCard(
-                    boardId: boardId,
-                    stackId: card.stackId,
-                    card: currentCard ?? card,
-                    edits: edits
-                )
-                dismiss()
-                onDismiss()
-            } catch {
-                saveError = error.localizedDescription
-            }
-        }
     }
 }
 

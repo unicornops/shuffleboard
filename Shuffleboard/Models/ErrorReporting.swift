@@ -28,6 +28,7 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
     case unarchivingCard
     case deletingCard
     case markingCardDone
+    case tickingChecklistItem
     case loadingArchivedCards
     case assigningCard
     case unassigningCard
@@ -63,7 +64,7 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
         .deletingBoard, .restoringBoard,
         .creatingList, .renamingList, .movingList, .deletingList,
         .creatingCard, .savingCard, .movingCard, .archivingCard, .unarchivingCard, .deletingCard, .markingCardDone,
-        .loadingArchivedCards, .assigningCard, .unassigningCard,
+        .tickingChecklistItem, .loadingArchivedCards, .assigningCard, .unassigningCard,
         .addingLabelToCard, .removingLabelFromCard, .creatingLabel, .savingLabel, .deletingLabel,
         .sharingBoard, .changingShare, .removingShare, .searchingSharees,
         .loadingComments, .postingComment, .savingComment, .deletingComment, .loadingActivity,
@@ -123,6 +124,7 @@ enum ErrorContext: Hashable, Sendable, CaseIterable {
         case .unarchivingCard: String(localized: "Couldn't unarchive the card.")
         case .deletingCard: String(localized: "Couldn't delete the card.")
         case .markingCardDone: String(localized: "Couldn't change whether the card is done.")
+        case .tickingChecklistItem: String(localized: "Couldn't save the checklist item.")
         case .loadingArchivedCards: String(localized: "Couldn't load the archived cards.")
         case .assigningCard: String(localized: "Couldn't assign the card.")
         case .unassigningCard: String(localized: "Couldn't unassign the card.")

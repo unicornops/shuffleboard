@@ -4,8 +4,14 @@ import SwiftUI
 
 /// The Comments section of the card sheet: the card's comments, oldest first, and a box to add one.
 /// Deck returns comments newest first in pages of `pageSize`; older pages load on demand.
+///
+/// The comment being written belongs to the sheet (`draft`), which counts it as unsaved and keeps it while the server
+/// can't be reached (#211). While a comment field has the keyboard focus (`isComposing`), Command-Return posts or
+/// saves the comment rather than saving the card.
 struct CardCommentsView: View {
     let card: Card
+    @Binding var draft: String
+    @Binding var isComposing: Bool
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var window: BoardWindow
 
@@ -13,11 +19,12 @@ struct CardCommentsView: View {
     @State private var comments: [CardComment] = []
     @State private var hasOlder = false
     @State private var isLoading = false
-    @State private var draft = ""
     @State private var isPosting = false
     @State private var editingId: Int?
     @State private var editDraft = ""
     @State private var pendingDelete: CardComment?
+    @FocusState private var composerFocused: Bool
+    @FocusState private var editorFocused: Bool
 
     private static let pageSize = 20
 
@@ -49,6 +56,9 @@ struct CardCommentsView: View {
             if !appState.isReadOnly {
                 composer
             }
+        }
+        .onChange(of: composerFocused || editorFocused) { _, focused in
+            isComposing = focused
         }
         // Loaded again when the server can be reached again.
         .task(id: "\(card.id) \(appState.isReadOnly)") {
@@ -129,7 +139,13 @@ struct CardCommentsView: View {
 
     private func editor(for comment: CardComment) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            MentionField(placeholder: "Comment", text: $editDraft, people: mentionable, identifier: "edit comment")
+            MentionField(
+                placeholder: "Comment",
+                text: $editDraft,
+                people: mentionable,
+                identifier: "edit comment",
+                focus: $editorFocused
+            )
             HStack {
                 characterCount(editDraft)
                 Spacer()
@@ -139,6 +155,7 @@ struct CardCommentsView: View {
                 Button("Save") {
                     Task { await saveEdit(of: comment) }
                 }
+                .keyboardShortcut(editorFocused ? Self.submitShortcut : nil)
                 .disabled(!CardComment.isPostable(editDraft))
             }
         }
@@ -148,7 +165,13 @@ struct CardCommentsView: View {
 
     private var composer: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            MentionField(placeholder: "Add a comment…", text: $draft, people: mentionable, identifier: "new comment")
+            MentionField(
+                placeholder: "Add a comment…",
+                text: $draft,
+                people: mentionable,
+                identifier: "new comment",
+                focus: $composerFocused
+            )
             HStack {
                 characterCount(draft)
                 Spacer()
@@ -162,9 +185,15 @@ struct CardCommentsView: View {
                         Text("Comment")
                     }
                 }
+                .keyboardShortcut(composerFocused ? Self.submitShortcut : nil)
                 .disabled(isPosting || !CardComment.isPostable(draft))
             }
         }
+    }
+
+    /// Command-Return, which saves the card elsewhere in the sheet.
+    private static var submitShortcut: KeyboardShortcut {
+        KeyboardShortcut(.return, modifiers: .command)
     }
 
     @ViewBuilder
@@ -250,6 +279,8 @@ private struct MentionField: View {
     let people: [DeckUser]
     /// The text field's accessibility identifier (not translated, unlike the placeholder).
     let identifier: String
+    /// Whether the text field has the keyboard focus.
+    let focus: FocusState<Bool>.Binding
     @State private var highlighted = 0
 
     private var suggestions: [DeckUser] {
@@ -264,6 +295,7 @@ private struct MentionField: View {
                 .lineLimit(1 ... 6)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier(identifier)
+                .focused(focus)
                 .onKeyPress(.downArrow) { move(1, in: suggestions) }
                 .onKeyPress(.upArrow) { move(-1, in: suggestions) }
                 .onKeyPress(.return) { pick(from: suggestions) }

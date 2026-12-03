@@ -43,7 +43,7 @@ final class ScreenshotTests: XCTestCase {
         app.staticTexts["Agreed. Let's order two tins on Friday."].waitToAppear("Comments did not load")
         try await Task.sleep(nanoseconds: 1_000_000_000)
         keep(app, "card", appearance)
-        app.find(.button, "Cancel").click()
+        app.find(.button, "Close").click()
 
         app.find(.button, "Sharing").waitToAppear().click()
         app.staticTexts["Bob Example"].waitToAppear()

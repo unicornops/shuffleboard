@@ -131,12 +131,38 @@ struct DeckClient: Sendable {
         try await Self.id(call("POST", "boards/\(board)/stacks", ["title": title, "order": order]))
     }
 
-    func createCard(board: Int, stack: Int, _ title: String, order: Int = 0) async throws -> Int {
+    func createCard(board: Int, stack: Int, _ title: String, order: Int = 0, description: String = "") async throws
+        -> Int {
         try await Self.id(call(
             "POST",
             "boards/\(board)/stacks/\(stack)/cards",
-            ["title": title, "type": "plain", "order": order]
+            ["title": title, "type": "plain", "order": order, "description": description]
         ))
+    }
+
+    /// The card as the server has it.
+    func card(board: Int, stack: Int, card: Int) async throws -> [String: Any] {
+        try await call("GET", "boards/\(board)/stacks/\(stack)/cards/\(card)") as? [String: Any] ?? [:]
+    }
+
+    /// Changes the card's description as another client would, from the card as the server has it: Deck's update
+    /// replaces every field, so the others are sent as they are.
+    func setDescription(_ description: String, board: Int, stack: Int, card: Int) async throws {
+        let current = try await self.card(board: board, stack: stack, card: card)
+        let owner = (current["owner"] as? [String: Any])?["uid"] as? String ?? current["owner"] as? String ?? user
+        var body: [String: Any] = [
+            "title": current["title"] ?? "",
+            "description": description,
+            "type": current["type"] ?? "plain",
+            "owner": owner,
+            "order": current["order"] ?? 0,
+            "duedate": current["duedate"] ?? NSNull(),
+            "done": current["done"] ?? NSNull(),
+        ]
+        if let start = current["startdate"] {
+            body["startdate"] = start
+        }
+        _ = try await call("PUT", "boards/\(board)/stacks/\(stack)/cards/\(card)", body)
     }
 
     /// Shares `board` with the user `participant`, who may then be assigned and mentioned.
