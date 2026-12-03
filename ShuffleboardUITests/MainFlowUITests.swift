@@ -284,8 +284,8 @@ final class MainFlowUITests: XCTestCase {
         }
     }
 
-    /// Undo (#213): a card dragged to another list goes back with ⌘Z, on the server too, and moves again with ⇧⌘Z.
-    /// The Edit menu names the change.
+    /// Undo (#213): a card dragged to another list goes back with ⌘Z, on the server too, and moves again with ⇧⌘Z,
+    /// after which the Edit menu offers to undo it again, by name.
     func testUndoingADragWithCommandZ() async throws {
         let board = try await makeBoard()
         let todo = try await alice.createStack(board: board.id, "To do", order: 0)
@@ -307,11 +307,6 @@ final class MainFlowUITests: XCTestCase {
             try await alice.list(holding: "Undo me", board: board.id) == "Done"
         }
 
-        let undoItem = editMenuItem(naming: "Move Card")
-        XCTAssertTrue(undoItem.waitForExistence(timeout: 10), "The Edit menu doesn't offer to undo Move Card")
-        XCTAssertTrue(undoItem.isEnabled, "Undo Move Card is off")
-        app.typeKey(.escape, modifierFlags: [])
-
         app.typeKey("z", modifierFlags: .command)
         try await eventually("⌘Z did not put the card back in To do on the server") {
             try await alice.titles(inList: "To do", board: board.id) == ["Undo me", "Stay put"]
@@ -325,6 +320,11 @@ final class MainFlowUITests: XCTestCase {
         try await eventually("⇧⌘Z did not move the card to Done again on the server") {
             try await alice.list(holding: "Undo me", board: board.id) == "Done"
         }
+
+        let undoItem = editMenuItem(naming: "Move Card")
+        XCTAssertTrue(undoItem.waitForExistence(timeout: 10), "The Edit menu doesn't offer to undo Move Card")
+        XCTAssertTrue(undoItem.isEnabled, "Undo Move Card is off")
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     /// Opens the Edit menu and returns its item whose title has `actionName` in it ("Undo Move Card"). Press

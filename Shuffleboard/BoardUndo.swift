@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(AppKit)
+import AppKit // TEMP-DIAG
+#endif
 
 // MARK: - BoardUndo
 
@@ -57,7 +60,43 @@ final class BoardUndo {
         manager.beginUndoGrouping()
         register(change, undoing: true, entry: entry, on: manager)
         manager.endUndoGrouping()
+        #if canImport(AppKit)
+        diagnose(manager) // TEMP-DIAG
+        #endif
     }
+
+    #if canImport(AppKit)
+    // TEMP-DIAG: remove before merging.
+    private func diagnose(_ manager: UndoManager) {
+        let key = NSApp.keyWindow
+        let main = NSApp.mainWindow
+        NSLog(
+            "UNDO-DIAG mgr=%p name=%@ title=%@ level=%ld byEvent=%d keyMgr=%p mainMgr=%p keyWin=%@ responder=%@",
+            unsafeBitCast(manager, to: Int.self),
+            manager.undoActionName,
+            manager.undoMenuItemTitle,
+            manager.groupingLevel,
+            manager.groupsByEvent ? 1 : 0,
+            key?.undoManager.map { unsafeBitCast($0, to: Int.self) } ?? 0,
+            main?.undoManager.map { unsafeBitCast($0, to: Int.self) } ?? 0,
+            String(describing: key.map { type(of: $0) }),
+            String(describing: key?.firstResponder.map { type(of: $0) })
+        )
+        if let edit = NSApp.mainMenu?.items.first(where: { $0.submenu?.items.contains { $0.action == Selector(("undo:")) } == true }) {
+            for item in edit.submenu?.items.prefix(3) ?? [] {
+                NSLog(
+                    "UNDO-DIAG item title=%@ action=%@ target=%@ enabled=%d",
+                    item.title,
+                    item.action.map(NSStringFromSelector) ?? "nil",
+                    String(describing: item.target.map { type(of: $0) }),
+                    item.isEnabled ? 1 : 0
+                )
+            }
+        }
+        let target = NSApp.target(forAction: Selector(("undo:")))
+        NSLog("UNDO-DIAG undo: goes to %@", String(describing: target.map { type(of: $0) }))
+    }
+    #endif
 
     /// Forgets every change made in the window, and the undo or redo waiting to be sent.
     func clear() {
