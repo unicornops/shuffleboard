@@ -104,9 +104,10 @@ final class BoardCommandState: ObservableObject {
         if let window {
             changes.append(window.objectWillChange.eraseToAnyPublisher())
         }
+        // Not NSUndoManagerCheckpoint: reading `canRedo` posts it, so following it would never stop.
         let undoChanges: [Notification.Name] = [
-            .NSUndoManagerCheckpoint, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
-            .NSUndoManagerDidCloseUndoGroup, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            .NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
         ]
         for name in undoChanges {
             changes.append(NotificationCenter.default.publisher(for: name).map { _ in }.eraseToAnyPublisher())
