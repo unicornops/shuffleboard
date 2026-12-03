@@ -111,6 +111,7 @@ final class UndoTests: XCTestCase {
         // Dragged from this window onto board 2's list in the other: the move is the other window's to undo.
         await other.moveCard(100, from: 10, to: 20, at: 0, boardId: 2)
         XCTAssertEqual(deck.state.cards[100]?.stackId, 20)
+        XCTAssertFalse(window.stacks.contains { $0.cards?.contains { $0.id == 100 } == true }, "it left board 1")
         XCTAssertFalse(manager.canUndo)
         manager = otherManager
         await assertUndoAndRedo("Move Card", in: other, before: before, after: deck.state)
@@ -425,7 +426,7 @@ final class UndoTests: XCTestCase {
         let move = Task { await window.moveCard(100, from: 10, to: 11, at: 0, boardId: 1) }
         await sleep(seconds: 0.05)
         window.selectedBoardId = 2
-        await move.value
+        _ = await move.value
         XCTAssertFalse(manager.canUndo)
     }
 }
