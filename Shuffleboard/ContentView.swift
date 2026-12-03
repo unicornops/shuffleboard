@@ -33,7 +33,6 @@ struct BoardWindowRoot: View {
             .environmentObject(appState)
             .environmentObject(window)
             .onAppear {
-                NSLog("UNDO-DIAG root appear undoManager=%p", undoManager.map { unsafeBitCast($0, to: Int.self) } ?? 0) // TEMP-DIAG
                 window.undo.manager = undoManager
                 commandState.activate(window)
                 value.boardId = window.selectedBoardId
@@ -51,7 +50,6 @@ struct BoardWindowRoot: View {
                 value.boardId = boardId
             }
             .onChange(of: undoManager) { _, manager in
-                NSLog("UNDO-DIAG root change undoManager=%p", manager.map { unsafeBitCast($0, to: Int.self) } ?? 0) // TEMP-DIAG
                 window.undo.manager = manager
             }
     }
