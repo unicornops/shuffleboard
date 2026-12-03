@@ -183,7 +183,7 @@ struct StackColumnView: View {
         guard isRenaming else { return }
         isRenaming = false
         let title = renameTitle
-        Task { await appState.renameStack(boardId: board.id, stackId: stack.id, title: title) }
+        Task { await window.renameList(stack.id, on: board.id, to: title) }
     }
 
     private var cardList: some View {
@@ -216,11 +216,11 @@ struct StackColumnView: View {
                         onDelete: isReadOnly ? nil : { window.cardPendingDelete = currentCards[index] },
                         onToggleDone: isReadOnly ? nil : {
                             let card = currentCards[index]
-                            Task { await appState.setCardDone(boardId: board.id, card: card, done: !card.isDone) }
+                            Task { await window.setDone(card, done: !card.isDone, boardId: board.id) }
                         },
                         onArchive: isReadOnly ? nil : {
                             let card = currentCards[index]
-                            Task { await appState.archiveCard(card, boardId: board.id) }
+                            Task { await window.archive(card, boardId: board.id) }
                         },
                         isDraggable: !isFiltering && !isReadOnly,
                         // A list drag that was cancelled may have left this set; this drag is a card.
@@ -372,21 +372,21 @@ struct StackColumnView: View {
                     // Adjust target: after removing the card the indices above it shift down by one
                     let targetOrder = insertIndex > fromIndex ? insertIndex - 1 : insertIndex
                     guard targetOrder != fromIndex else { return }
-                    await appState.reorderCard(
-                        boardId: board.id,
-                        fromStackId: stack.id,
-                        cardId: draggedCard.id,
-                        toStackId: stack.id,
-                        order: targetOrder
+                    await window.moveCard(
+                        draggedCard.id,
+                        from: stack.id,
+                        to: stack.id,
+                        at: targetOrder,
+                        boardId: board.id
                     )
                 } else {
                     // Move card from another stack, inserting at the specific position
-                    await appState.moveCard(
-                        boardId: board.id,
-                        cardId: draggedCard.id,
-                        fromStackId: draggedCard.stackId,
-                        toStackId: stack.id,
-                        order: insertIndex
+                    await window.moveCard(
+                        draggedCard.id,
+                        from: draggedCard.stackId,
+                        to: stack.id,
+                        at: insertIndex,
+                        boardId: board.id
                     )
                     logMoveResult(cardId: draggedCard.id)
                 }
@@ -417,12 +417,12 @@ struct StackColumnView: View {
             }
 
             Task { @MainActor in
-                await appState.moveCard(
-                    boardId: board.id,
-                    cardId: draggedCard.id,
-                    fromStackId: draggedCard.stackId,
-                    toStackId: stack.id,
-                    order: cards.count
+                await window.moveCard(
+                    draggedCard.id,
+                    from: draggedCard.stackId,
+                    to: stack.id,
+                    at: cards.count,
+                    boardId: board.id
                 )
                 logMoveResult(cardId: draggedCard.id)
             }

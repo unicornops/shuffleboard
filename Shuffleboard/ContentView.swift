@@ -12,6 +12,8 @@ struct BoardWindowRoot: View {
     @Binding var value: BoardWindowValue
     @StateObject private var window: BoardWindow
     @Environment(\.controlActiveState) private var controlActiveState
+    /// The window's own undo manager, which Edit > Undo and Redo use; the window's changes go on it (#213).
+    @Environment(\.undoManager) private var undoManager
 
     init(
         appState: AppState,
@@ -31,6 +33,7 @@ struct BoardWindowRoot: View {
             .environmentObject(appState)
             .environmentObject(window)
             .onAppear {
+                window.undo.manager = undoManager
                 commandState.activate(window)
                 value.boardId = window.selectedBoardId
                 backgroundWork.windowOpened(window)
@@ -45,6 +48,9 @@ struct BoardWindowRoot: View {
             }
             .onChange(of: window.selectedBoardId) { _, boardId in
                 value.boardId = boardId
+            }
+            .onChange(of: undoManager) { _, manager in
+                window.undo.manager = manager
             }
     }
 }

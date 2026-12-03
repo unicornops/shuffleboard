@@ -441,11 +441,7 @@ struct BoardDetailView: View {
             Task { @MainActor in
                 window.isDraggingStack = false
                 guard let draggedStack = DraggedStack.fromProviderString(text) else { return }
-                await appState.reorderStacks(
-                    boardId: boardId,
-                    fromIndex: draggedStack.index,
-                    toIndex: insertIndex
-                )
+                await window.moveList(from: draggedStack.index, to: insertIndex, boardId: boardId)
             }
         }
     }

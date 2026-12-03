@@ -375,12 +375,20 @@ final class AppState: ObservableObject {
     /// persists the new order values to the server.
     ///
     /// The Deck API has no bulk reorder, so each moved stack is updated in turn. If one update fails the
-    /// rest are not sent, the error is shown and the lists are reloaded so the screen matches the server.
-    func reorderStacks(boardId: Int, fromIndex: Int, toIndex: Int) async {
-        guard let api = deckAPI, !isReorderingStacks, var stacks = lists[boardId]?.stacks else { return }
+    /// rest are not sent, the error is shown and the lists are reloaded so the screen matches the server. Returns
+    /// whether the lists were moved; failures go to the banner, saying what `context` was being done.
+    @discardableResult
+    func reorderStacks(
+        boardId: Int,
+        fromIndex: Int,
+        toIndex: Int,
+        while context: ErrorContext = .movingList
+    ) async
+        -> Bool {
+        guard let api = deckAPI, !isReorderingStacks, var stacks = lists[boardId]?.stacks else { return false }
         guard fromIndex != toIndex,
               fromIndex >= 0, fromIndex < stacks.count,
-              toIndex >= 0, toIndex <= stacks.count else { return }
+              toIndex >= 0, toIndex <= stacks.count else { return false }
         isReorderingStacks = true
         defer { isReorderingStacks = false }
 
@@ -404,29 +412,39 @@ final class AppState: ObservableObject {
                     order: newOrder
                 )
             } catch {
-                report(error, while: .movingList)
+                report(error, while: context)
                 await loadStacks(boardId: boardId)
-                return
+                return false
             }
         }
+        return true
     }
 
     /// Renames a list, keeping its position. The new title shows straight away; if the server refuses it, the error
     /// goes to the banner and the lists are reloaded so the old title comes back. Blank or unchanged titles are
-    /// ignored.
-    func renameStack(boardId: Int, stackId: Int, title: String) async {
+    /// ignored. Returns whether the list was renamed.
+    @discardableResult
+    func renameStack(
+        boardId: Int,
+        stackId: Int,
+        title: String,
+        while context: ErrorContext = .renamingList
+    ) async
+        -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let api = deckAPI, !trimmed.isEmpty, var stacks = lists[boardId]?.stacks,
               let idx = stacks.firstIndex(where: { $0.id == stackId }),
-              stacks[idx].title != trimmed else { return }
+              stacks[idx].title != trimmed else { return false }
         let order = stacks[idx].order
         stacks[idx].title = trimmed
         setStacks(stacks, of: boardId)
         do {
             _ = try await api.updateStack(boardId: boardId, stackId: stackId, title: trimmed, order: order)
+            return true
         } catch {
-            report(error, while: .renamingList)
+            report(error, while: context)
             await loadStacks(boardId: boardId)
+            return false
         }
     }
 
@@ -441,23 +459,45 @@ final class AppState: ObservableObject {
         }
     }
 
-    func assignLabel(boardId: Int, stackId: Int, cardId: Int, labelId: Int) async {
-        guard let api = deckAPI else { return }
+    /// Puts label `labelId` on the card and reloads the lists; returns whether it was (errors go to the banner).
+    @discardableResult
+    func assignLabel(
+        boardId: Int,
+        stackId: Int,
+        cardId: Int,
+        labelId: Int,
+        while context: ErrorContext = .addingLabelToCard
+    ) async
+        -> Bool {
+        guard let api = deckAPI else { return false }
         do {
             try await api.assignLabel(boardId: boardId, stackId: stackId, cardId: cardId, labelId: labelId)
             await loadStacks(boardId: boardId)
+            return true
         } catch {
-            report(error, while: .addingLabelToCard)
+            report(error, while: context)
+            return false
         }
     }
 
-    func removeLabel(boardId: Int, stackId: Int, cardId: Int, labelId: Int) async {
-        guard let api = deckAPI else { return }
+    /// Takes label `labelId` off the card and reloads the lists; returns whether it was (errors go to the banner).
+    @discardableResult
+    func removeLabel(
+        boardId: Int,
+        stackId: Int,
+        cardId: Int,
+        labelId: Int,
+        while context: ErrorContext = .removingLabelFromCard
+    ) async
+        -> Bool {
+        guard let api = deckAPI else { return false }
         do {
             try await api.removeLabel(boardId: boardId, stackId: stackId, cardId: cardId, labelId: labelId)
             await loadStacks(boardId: boardId)
+            return true
         } catch {
-            report(error, while: .removingLabelFromCard)
+            report(error, while: context)
+            return false
         }
     }
 
@@ -537,14 +577,18 @@ extension AppState {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let api = deckAPI, !trimmed.isEmpty,
               let board = boards.first(where: { $0.id == id }) else { throw FailureMessage(.savingBoard) }
-        let saved: Board
         do {
-            saved = try await api.updateBoard(id: id, title: trimmed, color: color, archived: board.archived)
+            try await saveBoard(board, title: trimmed, color: color, api: api)
         } catch {
             throw failure(error, while: .savingBoard)
         }
+    }
+
+    /// Sends `board`'s new title and colour, and shows them once the server confirms.
+    private func saveBoard(_ board: Board, title: String, color: String, api: DeckAPI) async throws {
+        let saved = try await api.updateBoard(id: board.id, title: title, color: color, archived: board.archived)
         guard api === deckAPI else { return }
-        if let idx = boards.firstIndex(where: { $0.id == id }) {
+        if let idx = boards.firstIndex(where: { $0.id == board.id }) {
             boards[idx].title = saved.title
             boards[idx].color = saved.color ?? color
         }
@@ -570,7 +614,7 @@ extension AppState {
     /// 1.17 refuses with 403 (a server bug, fixed in Deck 1.17.0); the banner then says so instead of blaming the
     /// user's permissions.
     @discardableResult
-    func restoreBoard(id: Int) async -> Bool {
+    func restoreBoard(id: Int, while context: ErrorContext = .restoringBoard) async -> Bool {
         guard let api = deckAPI else { return false }
         do {
             try await api.undoDeleteBoard(id: id)
@@ -580,14 +624,14 @@ extension AppState {
             if let version = try? await api.deckVersion(), !DeckAPI.version(version, isAtLeast: "1.17") {
                 showBanner(
                     .failure,
-                    title: ErrorContext.restoringBoard.summary,
+                    title: context.summary,
                     detail: Self.restoreUnsupportedMessage(deckVersion: version)
                 )
             } else {
-                report(DeckAPIError.permissionDenied, while: .restoringBoard)
+                report(DeckAPIError.permissionDenied, while: context)
             }
         } catch {
-            report(error, while: .restoringBoard)
+            report(error, while: context)
         }
         return false
     }
@@ -600,8 +644,10 @@ extension AppState {
     }
 
     /// Deletes a board. Deck keeps it restorable for a while, so it moves to "Recently Deleted" in the sidebar.
-    func deleteBoard(id: Int) async {
-        guard let api = deckAPI else { return }
+    /// Returns whether it was deleted (errors go to the banner).
+    @discardableResult
+    func deleteBoard(id: Int, while context: ErrorContext = .deletingBoard) async -> Bool {
+        guard let api = deckAPI else { return false }
         do {
             try await api.deleteBoard(id: id)
             if let idx = boards.firstIndex(where: { $0.id == id }) {
@@ -610,8 +656,10 @@ extension AppState {
             for window in windows where window.selectedBoardId == id {
                 window.selectedBoardId = activeBoards.first?.id
             }
+            return true
         } catch {
-            report(error, while: .deletingBoard)
+            report(error, while: context)
+            return false
         }
     }
 }
@@ -1058,28 +1106,33 @@ extension AppState {
 
     /// Archives the card and reloads the lists; returns whether it was archived (errors go to the banner).
     @discardableResult
-    func archiveCard(_ card: Card, boardId: Int) async -> Bool {
+    func archiveCard(_ card: Card, boardId: Int, while context: ErrorContext = .archivingCard) async -> Bool {
         guard let api = deckAPI else { return false }
         do {
             try await api.archiveCard(boardId: boardId, stackId: card.stackId, cardId: card.id)
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error, while: .archivingCard) { [weak self] in await self?.archiveCard(card, boardId: boardId) }
+            if context == .archivingCard {
+                report(error, while: context) { [weak self] in await self?.archiveCard(card, boardId: boardId) }
+            } else {
+                // Undo and redo don't offer Try Again: their entry is gone once they fail (#213).
+                report(error, while: context)
+            }
             return false
         }
     }
 
     /// Returns `true` if the card was unarchived; reloads the lists so it reappears.
     @discardableResult
-    func unarchiveCard(_ card: Card, boardId: Int) async -> Bool {
+    func unarchiveCard(_ card: Card, boardId: Int, while context: ErrorContext = .unarchivingCard) async -> Bool {
         guard let api = deckAPI else { return false }
         do {
             try await api.unarchiveCard(boardId: boardId, stackId: card.stackId, cardId: card.id)
             await loadStacks(boardId: boardId)
             return true
         } catch {
-            report(error, while: .unarchivingCard)
+            report(error, while: context)
             return false
         }
     }
@@ -1095,51 +1148,88 @@ extension AppState {
         }
     }
 
-    /// Assigns `user` to the card (errors go to the banner).
-    func assignUser(_ user: DeckUser, boardId: Int, card: Card) async {
-        guard let api = deckAPI else { return }
-        if user.uid == currentUserId {
-            reminders?.noteSelfAssigned(cardId: card.id)
-        }
-        do {
-            try await api.assignUser(boardId: boardId, stackId: card.stackId, cardId: card.id, userId: user.uid)
-            await loadStacks(boardId: boardId)
-        } catch {
-            report(error, while: .assigningCard)
-        }
+    /// Assigns `user` to the card; returns whether it was (errors go to the banner).
+    @discardableResult
+    func assignUser(_ user: DeckUser, boardId: Int, card: Card) async -> Bool {
+        await setAssignee(
+            user.uid,
+            type: CardAssignment.userType,
+            assigned: true,
+            cardId: card.id,
+            boardId: boardId,
+            stackId: card.stackId
+        )
     }
 
-    /// Removes an assignment from the card (errors go to the banner).
-    func unassign(_ assignment: CardAssignment, boardId: Int, card: Card) async {
-        guard let api = deckAPI else { return }
+    /// Removes an assignment from the card; returns whether it was (errors go to the banner).
+    @discardableResult
+    func unassign(_ assignment: CardAssignment, boardId: Int, card: Card) async -> Bool {
+        await setAssignee(
+            assignment.participant.uid,
+            type: assignment.type,
+            assigned: false,
+            cardId: card.id,
+            boardId: boardId,
+            stackId: card.stackId
+        )
+    }
+
+    /// Assigns participant `userId` (of assignment type `type`) to the card, or unassigns them, and reloads the
+    /// lists. Returns whether it was done; failures go to the banner, saying what `context` was being done.
+    func setAssignee(
+        _ userId: String,
+        type: Int,
+        assigned: Bool,
+        cardId: Int,
+        boardId: Int,
+        stackId: Int,
+        while context: ErrorContext? = nil
+    ) async
+        -> Bool {
+        guard let api = deckAPI else { return false }
+        if assigned, type == CardAssignment.userType, userId == currentUserId {
+            reminders?.noteSelfAssigned(cardId: cardId)
+        }
         do {
-            try await api.unassignUser(
-                boardId: boardId,
-                stackId: card.stackId,
-                cardId: card.id,
-                userId: assignment.participant.uid,
-                type: assignment.type
-            )
+            if assigned {
+                try await api.assignUser(boardId: boardId, stackId: stackId, cardId: cardId, userId: userId, type: type)
+            } else {
+                try await api.unassignUser(
+                    boardId: boardId,
+                    stackId: stackId,
+                    cardId: cardId,
+                    userId: userId,
+                    type: type
+                )
+            }
             await loadStacks(boardId: boardId)
+            return true
         } catch {
-            report(error, while: .unassigningCard)
+            report(error, while: context ?? (assigned ? .assigningCard : .unassigningCard))
+            return false
         }
     }
 
     /// Marks a card done or not done from the board (errors go to the banner). Only that changes: the card is read
-    /// from the server first, so a change made elsewhere since the board was loaded is kept (#211).
-    func setCardDone(boardId: Int, card: Card, done: Bool) async {
-        guard let api = deckAPI, card.isDone != done else { return }
+    /// from the server first, so a change made elsewhere since the board was loaded is kept (#211). Returns whether
+    /// the card was changed: not if it failed, or if the server had it that way already.
+    @discardableResult
+    func setCardDone(boardId: Int, card: Card, done: Bool) async -> Bool {
+        guard let api = deckAPI, card.isDone != done else { return false }
         let now = now()
+        var changed = false
         do {
             _ = try await updateCardAsItIsNow(api, boardId: boardId, stackId: card.stackId, cardId: card.id) { latest in
                 guard latest.isDone != done else { return false }
                 latest.done = done ? DeckDate.string(from: now) : nil
+                changed = true
                 return true
             }
             await loadStacks(boardId: boardId)
+            return changed
         } catch {
             report(error, while: .markingCardDone)
+            return false
         }
     }
 
@@ -1166,12 +1256,23 @@ extension AppState {
     ///
     /// A card dragged in from another board's window (#204) leaves that board's lists straight away too, and both
     /// boards are reloaded afterwards: the other board's lists would otherwise keep showing the card until the next
-    /// refresh. If the server refuses, the card goes back where it was.
-    func reorderCard(boardId: Int, fromStackId: Int, cardId: Int, toStackId: Int, order: Int) async {
-        guard let api = deckAPI else { return }
+    /// refresh. If the server refuses, the card goes back where it was. Returns whether the card was moved; failures
+    /// go to the banner, saying what `context` was being done.
+    @discardableResult
+    func reorderCard(
+        boardId: Int,
+        fromStackId: Int,
+        cardId: Int,
+        toStackId: Int,
+        order: Int,
+        while context: ErrorContext = .movingCard
+    ) async
+        -> Bool {
+        guard let api = deckAPI else { return false }
         let fromBoardId = openBoardId(showingStack: fromStackId) ?? boardId
         // Show the move straight away; the reloads below (or after a failure) replace it with the server's lists.
         let before = showMove(of: cardId, from: fromBoardId, to: boardId, stack: toStackId, at: order)
+        var moved = true
         do {
             try await api.reorderCard(
                 boardId: boardId,
@@ -1180,7 +1281,8 @@ extension AppState {
                 newStackId: toStackId
             )
         } catch {
-            report(error, while: .movingCard)
+            moved = false
+            report(error, while: context)
             // Undone here too, in case the lists can't be reloaded either (the server can't be reached).
             if api === deckAPI {
                 undoMove(before)
@@ -1189,12 +1291,14 @@ extension AppState {
         for id in Set([boardId, fromBoardId]).sorted() {
             await loadStacks(boardId: id)
         }
+        return moved
     }
 
-    /// Moves a card into a different stack at position `order`.
-    func moveCard(boardId: Int, cardId: Int, fromStackId: Int, toStackId: Int, order: Int) async {
-        guard fromStackId != toStackId else { return }
-        await reorderCard(
+    /// Moves a card into a different stack at position `order`; returns whether it was moved.
+    @discardableResult
+    func moveCard(boardId: Int, cardId: Int, fromStackId: Int, toStackId: Int, order: Int) async -> Bool {
+        guard fromStackId != toStackId else { return false }
+        return await reorderCard(
             boardId: boardId,
             fromStackId: fromStackId,
             cardId: cardId,
@@ -1246,6 +1350,189 @@ extension AppState {
     private func undoMove(_ before: [Int: ListsBeforeMove]) {
         for (id, saved) in before where lists[id]?.generation == saved.generation {
             setStacks(saved.stacks, of: id)
+        }
+    }
+}
+
+// MARK: - Undo and redo (#213)
+
+@MainActor
+extension AppState {
+    /// Where card `cardId` is on the boards open in windows, if it's on one and not archived.
+    func position(ofCard cardId: Int) -> CardPosition? {
+        for (boardId, entry) in lists.sorted(by: { $0.key < $1.key }) {
+            for stack in entry.stacks {
+                if let index = stack.activeCards.firstIndex(where: { $0.id == cardId }) {
+                    return CardPosition(boardId: boardId, stackId: stack.id, index: index)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// The list `card` is in as its board was last loaded, else the one it was in: Deck wants a card's list in the
+    /// URL, and the card may have moved since a change to it was recorded.
+    private func currentList(of card: CardReference) -> Int {
+        lists[card.boardId]?.stacks.first { $0.cards?.contains { $0.id == card.id } == true }?.id ?? card.stackId
+    }
+
+    /// Makes `change` on the server, for undo or redo. Returns whether it was made; if not, the banner says that
+    /// `context` failed and why, without Try Again.
+    func apply(_ change: ServerChange, while context: ErrorContext) async -> Bool {
+        switch change {
+        case .moveCard, .archiveCard, .cardFields, .label, .assignee:
+            return await applyToCard(change, while: context)
+
+        case let .renameList(boardId, stackId, title):
+            guard lists[boardId]?.stacks.first(where: { $0.id == stackId })?.title != title else { return true }
+            return await renameStack(boardId: boardId, stackId: stackId, title: title, while: context)
+
+        case let .moveList(boardId, stackId, index):
+            return await moveList(stackId, to: index, boardId: boardId, context)
+
+        case let .editBoard(id, title, color):
+            return await editBoard(id, title: title, color: color, context)
+
+        case let .deleteBoard(id, deleted: true):
+            return await deleteBoard(id: id, while: context)
+
+        case let .deleteBoard(id, deleted: false):
+            return await restoreBoard(id: id, while: context)
+        }
+    }
+
+    /// `apply` for a change to a card.
+    private func applyToCard(_ change: ServerChange, while context: ErrorContext) async -> Bool {
+        switch change {
+        case let .moveCard(cardId, target):
+            let from = position(ofCard: cardId)
+            guard from != target else { return true }
+            return await reorderCard(
+                boardId: target.boardId,
+                fromStackId: from?.stackId ?? target.stackId,
+                cardId: cardId,
+                toStackId: target.stackId,
+                order: target.index,
+                while: context
+            )
+
+        case let .archiveCard(card, boardId, archived):
+            var card = card
+            card.stackId = currentList(of: CardReference(card, boardId: boardId))
+            if archived {
+                return await archiveCard(card, boardId: boardId, while: context)
+            }
+            return await unarchiveCard(card, boardId: boardId, while: context)
+
+        case let .cardFields(card, from, to):
+            return await changeFields(of: card, from: from, to: to, context)
+
+        case let .label(labelId, card, added):
+            let list = currentList(of: card)
+            if added {
+                return await assignLabel(
+                    boardId: card.boardId,
+                    stackId: list,
+                    cardId: card.id,
+                    labelId: labelId,
+                    while: context
+                )
+            }
+            return await removeLabel(
+                boardId: card.boardId,
+                stackId: list,
+                cardId: card.id,
+                labelId: labelId,
+                while: context
+            )
+
+        case let .assignee(userId, type, card, assigned):
+            return await setAssignee(
+                userId,
+                type: type,
+                assigned: assigned,
+                cardId: card.id,
+                boardId: card.boardId,
+                stackId: currentList(of: card),
+                while: context
+            )
+
+        case .renameList, .moveList, .editBoard, .deleteBoard:
+            // Not a change to a card: `apply` makes those.
+            return false
+        }
+    }
+
+    /// Changes the card's fields from `from` to `to`, onto the card as the server has it now (#211): only the fields
+    /// that differ are sent. If the server no longer has `from` in one of them (it was changed elsewhere since),
+    /// nothing is sent and the banner says so.
+    private func changeFields(
+        of card: CardReference,
+        from: CardEdits,
+        to: CardEdits,
+        _ context: ErrorContext
+    ) async
+        -> Bool {
+        guard let api = deckAPI else { return false }
+        let draft = CardDraft(base: from, fields: to)
+        let now = now()
+        var changedElsewhere = false
+        do {
+            _ = try await updateCardAsItIsNow(
+                api,
+                boardId: card.boardId,
+                stackId: currentList(of: card),
+                cardId: card.id
+            ) { latest in
+                guard draft.conflicts(with: CardEdits(card: latest)).isEmpty else {
+                    changedElsewhere = true
+                    return false
+                }
+                latest = draft.merged(onto: latest, now: now)
+                return true
+            }
+        } catch {
+            report(error, while: context)
+            return false
+        }
+        await loadStacks(boardId: card.boardId)
+        guard !changedElsewhere else {
+            showBanner(.failure, title: context.summary, detail: Self.cardChangedElsewhereMessage)
+            return false
+        }
+        return true
+    }
+
+    nonisolated static var cardChangedElsewhereMessage: String {
+        String(localized: "The card was changed somewhere else since, so it was left as it is.")
+    }
+
+    /// Moves list `stackId` to position `index` among the board's lists.
+    private func moveList(_ stackId: Int, to index: Int, boardId: Int, _ context: ErrorContext) async -> Bool {
+        guard let stacks = lists[boardId]?.stacks, let current = stacks.firstIndex(where: { $0.id == stackId }) else {
+            report(DeckAPIError.httpStatus(404), while: context)
+            return false
+        }
+        let target = min(max(index, 0), stacks.count - 1)
+        guard target != current else { return true }
+        // `reorderStacks` takes the gap to drop the list into, counted before it's taken out.
+        let gap = target > current ? target + 1 : target
+        return await reorderStacks(boardId: boardId, fromIndex: current, toIndex: gap, while: context)
+    }
+
+    /// Gives board `id` `title` and `color` again.
+    private func editBoard(_ id: Int, title: String, color: String, _ context: ErrorContext) async -> Bool {
+        guard let api = deckAPI else { return false }
+        guard let board = boards.first(where: { $0.id == id && !$0.isDeleted }) else {
+            report(DeckAPIError.httpStatus(404), while: context)
+            return false
+        }
+        do {
+            try await saveBoard(board, title: title, color: color, api: api)
+            return true
+        } catch {
+            report(error, while: context)
+            return false
         }
     }
 }
@@ -1671,6 +1958,12 @@ extension AppState {
     @discardableResult
     func noteConnectionProblem(_ error: Error) -> Bool {
         guard let problem = ConnectionProblem(error) else { return false }
+        if connectionProblem == nil {
+            // Nothing can be changed meanwhile, so nothing can be undone either (#213).
+            for window in windows {
+                window.undo.clear()
+            }
+        }
         if connectionProblem != problem {
             connectionProblem = problem
         }
@@ -1741,6 +2034,7 @@ extension AppState {
 
     /// `window` was closed: lets go of it, and of its board's lists unless another window shows them.
     func windowClosed(_ window: BoardWindow) {
+        window.undo.clear()
         windowRefs = windowRefs.filter { $0.window != nil && $0.window !== window }
         let open = openBoardIds
         if lists.keys.contains(where: { !open.contains($0) }) {

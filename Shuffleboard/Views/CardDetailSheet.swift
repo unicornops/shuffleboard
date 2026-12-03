@@ -80,6 +80,7 @@ struct CardDetailSheet: View {
             .interactiveDismissDisabled(editor.hasUnsavedChanges)
             .onAppear {
                 window.cardEditor = editor
+                editor.window = window
             }
             // A refresh of the board shows changes made elsewhere in the fields the user hasn't changed.
             .onChange(of: currentCard.map { CardEdits(card: $0) }) {
@@ -380,7 +381,7 @@ extension CardDetailSheet {
         isArchiving = true
         Task { @MainActor in
             defer { isArchiving = false }
-            if await appState.archiveCard(currentCard ?? card, boardId: boardId) {
+            if await window.archive(currentCard ?? card, boardId: boardId) {
                 close()
             }
         }
@@ -425,7 +426,7 @@ extension CardDetailSheet {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
                         let target = currentCard ?? card
-                        Task { await appState.unassign(assignment, boardId: boardId, card: target) }
+                        Task { await window.unassign(assignment, from: target, boardId: boardId) }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .symbolRenderingMode(.hierarchical)
@@ -439,7 +440,7 @@ extension CardDetailSheet {
                 ForEach(availableAssignees, id: \.uid) { user in
                     Button(user.displayName) {
                         let target = currentCard ?? card
-                        Task { await appState.assignUser(user, boardId: boardId, card: target) }
+                        Task { await window.assign(user, to: target, boardId: boardId) }
                     }
                 }
             } label: {
@@ -722,14 +723,8 @@ extension CardDetailSheet {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(cardLabels) { label in
                         LabelChip(label: label) {
-                            Task {
-                                await appState.removeLabel(
-                                    boardId: boardId,
-                                    stackId: card.stackId,
-                                    cardId: card.id,
-                                    labelId: label.id
-                                )
-                            }
+                            let target = currentCard ?? card
+                            Task { await window.setLabel(label.id, on: target, boardId: boardId, added: false) }
                         }
                     }
                 }
@@ -737,14 +732,8 @@ extension CardDetailSheet {
             Menu {
                 ForEach(availableBoardLabels) { label in
                     Button {
-                        Task {
-                            await appState.assignLabel(
-                                boardId: boardId,
-                                stackId: card.stackId,
-                                cardId: card.id,
-                                labelId: label.id
-                            )
-                        }
+                        let target = currentCard ?? card
+                        Task { await window.setLabel(label.id, on: target, boardId: boardId, added: true) }
                     } label: {
                         Label(label.title, systemImage: "tag.fill")
                     }
@@ -786,13 +775,9 @@ extension CardDetailSheet {
                             title: newLabelTitle,
                             color: newLabelColor
                         )
-                        // If this fails the label still exists, so the sheet closes and the banner says why.
-                        await appState.assignLabel(
-                            boardId: boardId,
-                            stackId: card.stackId,
-                            cardId: card.id,
-                            labelId: labelId
-                        )
+                        // If this fails the label still exists, so the sheet closes and the banner says why. Undoing
+                        // takes the label off the card; it stays on the board (#213).
+                        await window.setLabel(labelId, on: currentCard ?? card, boardId: boardId, added: true)
                         showCreateLabel = false
                         newLabelTitle = ""
                         newLabelColor = "31CC7C"
@@ -886,7 +871,7 @@ private struct LabelChip: View {
                         .symbolRenderingMode(.hierarchical)
                 }
                 .buttonStyle(.plain)
-                .help("Remove label")
+                .help("Remove this label from the card")
                 .accessibilityLabel("Remove Label \(label.title)")
             }
         }

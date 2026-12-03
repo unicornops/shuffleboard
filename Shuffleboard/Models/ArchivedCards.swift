@@ -38,11 +38,12 @@ final class ArchivedCardsModel: ObservableObject {
         }
     }
 
-    /// Unarchives `card` and takes it off the sheet; a failure goes to the banner and the card stays.
-    func unarchive(_ card: Card, boardId: Int, from appState: AppState) async {
+    /// Unarchives `card` and takes it off the sheet; a failure goes to the banner and the card stays. It goes on
+    /// `window`'s undo list (#213).
+    func unarchive(_ card: Card, boardId: Int, in window: BoardWindow) async {
         unarchiving.insert(card.id)
         defer { unarchiving.remove(card.id) }
-        guard await appState.unarchiveCard(card, boardId: boardId), case let .loaded(current) = state else { return }
+        guard await window.unarchive(card, boardId: boardId), case let .loaded(current) = state else { return }
         // Drop it from this sheet; the board's lists were reloaded with the card back in place.
         state = .loaded(current.map { stack in
             var stack = stack
