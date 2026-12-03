@@ -195,7 +195,7 @@ final class AppStateTests: XCTestCase {
             if request.path.hasSuffix("/boards") {
                 return .json(Self.boardsJSON)
             }
-            if request.method == "PUT" {
+            if request.path.hasSuffix("/cards/5") {
                 return .json(Self.cardJSON)
             }
             return .json(Self.stacksJSON([10], board: 1))
@@ -205,12 +205,9 @@ final class AppStateTests: XCTestCase {
         let start = try XCTUnwrap(DeckDate.parse("2026-10-03T09:00:00+00:00"))
         let due = try XCTUnwrap(DeckDate.parse("2026-10-10T12:00:00+00:00"))
 
-        try await app.updateCard(
-            boardId: 1,
-            stackId: 10,
-            card: card,
-            edits: CardEdits(title: "Card", description: "", startDate: start, dueDate: due, isDone: true)
-        )
+        var draft = CardDraft(card: card)
+        draft.fields = CardEdits(title: "Card", description: "", startDate: start, dueDate: due, isDone: true)
+        _ = try await app.saveCard(draft, cardId: 5, boardId: 1, stackId: 10)
 
         let put = try XCTUnwrap(StubURLProtocol.requests.first { $0.method == "PUT" })
         XCTAssertEqual(put.path, "/index.php/apps/deck/api/v1.0/boards/1/stacks/10/cards/5")
@@ -220,14 +217,8 @@ final class AppStateTests: XCTestCase {
 
         // A start after the due date isn't sent: Deck would accept it.
         let before = StubURLProtocol.requests.count
-        let refused = await failure {
-            try await app.updateCard(
-                boardId: 1,
-                stackId: 10,
-                card: card,
-                edits: CardEdits(title: "Card", description: "", startDate: due, dueDate: start, isDone: false)
-            )
-        }
+        draft.fields = CardEdits(title: "Card", description: "", startDate: due, dueDate: start, isDone: false)
+        let refused = await failure { _ = try await app.saveCard(draft, cardId: 5, boardId: 1, stackId: 10) }
         XCTAssertEqual(refused, FailureMessage(.savingCard, reason: CardEdits.datesOutOfOrderMessage))
         XCTAssertNil(app.errorMessage, "the sheet shows it, not the sidebar or the login screen")
         XCTAssertNil(app.actionError)
@@ -239,7 +230,7 @@ final class AppStateTests: XCTestCase {
             if request.path.hasSuffix("/boards") {
                 return .json(Self.boardsJSON)
             }
-            if request.method == "PUT" {
+            if request.path.hasSuffix("/cards/5") {
                 return .json(Self.cardJSON)
             }
             return .json(Self.stacksJSON([10], board: 1))

@@ -101,6 +101,18 @@ enum Markdown {
         return all.joined(separator: "\n")
     }
 
+    /// `text` with the checklist item on `line` ticked or unticked as it was in `shown`, the description the user
+    /// ticked it in (#211); nil if `text` doesn't have that same item on that line, because the description was
+    /// changed elsewhere. `text` is the description as the server has it now, which may differ from `shown` in other
+    /// lines: those changes are kept.
+    static func togglingTask(atLine line: Int, in text: String, shownAs shown: String) -> String? {
+        let current = lines(text)
+        let before = lines(shown)
+        guard current.indices.contains(line), before.indices.contains(line), current[line] == before[line],
+              current[line].firstMatch(of: taskPattern) != nil else { return nil }
+        return togglingTask(atLine: line, in: text)
+    }
+
     // MARK: - Lines
 
     private static func lines(_ text: String) -> [String] {

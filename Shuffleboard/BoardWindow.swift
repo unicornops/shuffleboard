@@ -18,6 +18,8 @@ final class BoardWindow: ObservableObject {
             guard selectedBoardId != oldValue else { return }
             selectedCardId = nil
             newCardListId = nil
+            // A card's sheet belongs to its board.
+            openedCard = nil
             app.window(self, opened: selectedBoardId)
         }
     }
@@ -26,6 +28,11 @@ final class BoardWindow: ObservableObject {
     @Published var selectedCardId: Int?
     /// The card whose sheet is open, on the open board.
     @Published var openedCard: Card?
+    /// What the open card's sheet is editing, which says whether it has unsaved changes (#211). Set by the sheet.
+    weak var cardEditor: CardEditor?
+    /// A card or board to open in place of the open card once its sheet's unsaved changes are saved or discarded
+    /// (#211): the sheet asks, then calls `continueWaitingOpen()` or `cancelWaitingOpen()`.
+    @Published private(set) var cardWaitingToOpen: WaitingOpen?
     /// The list showing its "new card" field.
     @Published var newCardListId: Int?
     /// The card waiting for the user to confirm deleting it.
@@ -148,6 +155,14 @@ final class BoardWindow: ObservableObject {
 
     /// Opens a search result's board and the card; an archived card shows in the board's archived cards.
     func open(_ result: CardSearchResult) {
+        guard !openedCardHasUnsavedChanges else {
+            cardWaitingToOpen = WaitingOpen { [weak self] in self?.openNow(result) }
+            return
+        }
+        openNow(result)
+    }
+
+    private func openNow(_ result: CardSearchResult) {
         selectedBoardId = result.boardId
         if result.card.archived {
             showingArchivedCards = true
@@ -160,6 +175,20 @@ final class BoardWindow: ObservableObject {
     /// Opens a card from a clicked notification (#157) or a shortcut (#161): switches to its account if need be, then
     /// opens its board and the card. Does nothing if the account has signed out or the card has gone.
     func openCard(id cardId: Int, boardId: Int, accountId: Account.ID) async {
+        if openedCard?.id == cardId, selectedBoardId == boardId, app.activeAccount?.id == accountId {
+            // Already open.
+            return
+        }
+        guard !openedCardHasUnsavedChanges else {
+            cardWaitingToOpen = WaitingOpen { [weak self] in
+                await self?.openCardNow(id: cardId, boardId: boardId, accountId: accountId)
+            }
+            return
+        }
+        await openCardNow(id: cardId, boardId: boardId, accountId: accountId)
+    }
+
+    private func openCardNow(id cardId: Int, boardId: Int, accountId: Account.ID) async {
         guard await prepareToOpen(boardId: boardId, accountId: accountId) else { return }
         selectedBoardId = boardId
         await app.loadStacks(boardId: boardId)
@@ -172,8 +201,44 @@ final class BoardWindow: ObservableObject {
     /// Opens a board from a shortcut (#161), switching to its account if need be. Does nothing if the account has
     /// signed out or the board has gone.
     func openBoard(id boardId: Int, accountId: Account.ID) async {
+        guard !openedCardHasUnsavedChanges || (selectedBoardId == boardId && app.activeAccount?.id == accountId) else {
+            cardWaitingToOpen = WaitingOpen { [weak self] in
+                await self?.openBoardNow(id: boardId, accountId: accountId)
+            }
+            return
+        }
+        await openBoardNow(id: boardId, accountId: accountId)
+    }
+
+    private func openBoardNow(id boardId: Int, accountId: Account.ID) async {
         guard await prepareToOpen(boardId: boardId, accountId: accountId) else { return }
         selectedBoardId = boardId
+    }
+
+    // MARK: - Unsaved changes in the card's sheet (#211)
+
+    /// Something to open once the open card's sheet has saved or discarded its changes.
+    struct WaitingOpen: Identifiable {
+        let id = UUID()
+        let open: @MainActor () async -> Void
+    }
+
+    /// Whether the open card's sheet has changes that opening something else in its place would lose.
+    var openedCardHasUnsavedChanges: Bool {
+        openedCard != nil && cardEditor?.hasUnsavedChanges == true
+    }
+
+    /// The card's sheet saved or discarded its changes: closes it and opens what was waiting.
+    func continueWaitingOpen() async {
+        guard let waiting = cardWaitingToOpen else { return }
+        cardWaitingToOpen = nil
+        openedCard = nil
+        await waiting.open()
+    }
+
+    /// The user went back to the card's sheet: what was waiting isn't opened.
+    func cancelWaitingOpen() {
+        cardWaitingToOpen = nil
     }
 
     /// Switches to `accountId` if it isn't the account in use, and loads its boards if `boardId` isn't among them yet

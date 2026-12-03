@@ -874,7 +874,11 @@ extension AppState {
     }
 
     func addComment(_ message: String, to card: Card) async -> CardComment? {
-        await commentAction(.postingComment) { try await $0.addComment(cardId: card.id, message: message) }
+        await addComment(message, toCardId: card.id)
+    }
+
+    func addComment(_ message: String, toCardId cardId: Int) async -> CardComment? {
+        await commentAction(.postingComment) { try await $0.addComment(cardId: cardId, message: message) }
     }
 
     func updateComment(_ comment: CardComment, message: String, on card: Card) async -> CardComment? {
@@ -918,45 +922,123 @@ extension AppState {
 
 // MARK: - Cards
 
-/// What the card sheet edits.
-struct CardEdits {
-    var title: String
-    var description: String
-    /// nil removes the start date.
-    var startDate: Date?
-    /// nil removes the due date.
-    var dueDate: Date?
-    var isDone: Bool
-
-    /// Deck accepts a start date after the due date, so the app checks it.
-    var datesAreInOrder: Bool {
-        guard let startDate, let dueDate else { return true }
-        return startDate <= dueDate
-    }
-
-    static var datesOutOfOrderMessage: String {
-        String(localized: "The start date is after the due date.")
-    }
-}
-
 @MainActor
 extension AppState {
-    /// Saves the card sheet's edits to `card`, keeping its other fields as they are. Throws a `FailureMessage` for
-    /// the sheet to show beside its Save button.
-    func updateCard(boardId: Int, stackId: Int, card: Card, edits: CardEdits) async throws {
+    /// Saves the card sheet's changes (#211). Deck replaces every field of a card on an update and doesn't check
+    /// whether it changed since it was read, so this reads the card as the server has it now and sends that copy
+    /// with only the fields the user changed: a change made elsewhere to any other field is kept. Returns the card as
+    /// saved (with nothing to send, as read).
+    ///
+    /// Throws a `CardConflict`, having sent nothing, if a field the user changed was changed on the server too, and
+    /// a `FailureMessage` for the sheet to show beside its Save button if the card couldn't be saved.
+    func saveCard(_ draft: CardDraft, cardId: Int, boardId: Int, stackId: Int) async throws -> Card {
         guard let api = deckAPI else { throw FailureMessage(.savingCard) }
-        guard edits.datesAreInOrder else {
+        guard draft.fields.datesAreInOrder else {
             throw FailureMessage(.savingCard, reason: CardEdits.datesOutOfOrderMessage)
         }
-        var updated = card.withSchedule(startDate: edits.startDate, dueDate: edits.dueDate, isDone: edits.isDone)
-        updated.title = edits.title
-        updated.description = edits.description
+        let now = now()
+        var conflict: CardConflict?
+        let saved: Card
         do {
-            _ = try await api.updateCard(boardId: boardId, stackId: stackId, card: updated)
+            saved = try await updateCardAsItIsNow(api, boardId: boardId, stackId: stackId, cardId: cardId) { card in
+                let conflicting = draft.conflicts(with: CardEdits(card: card))
+                guard conflicting.isEmpty else {
+                    conflict = CardConflict(server: card, fields: conflicting)
+                    return false
+                }
+                guard draft.hasChanges else { return false }
+                card = draft.merged(onto: card, now: now)
+                return true
+            }
         } catch {
             throw failure(error, while: .savingCard)
         }
+        if let conflict {
+            throw conflict
+        }
+        if draft.hasChanges {
+            await loadStacks(boardId: boardId)
+        }
+        return saved
+    }
+
+    /// What became of a checklist item ticked in the card sheet.
+    enum ChecklistTick {
+        /// Saved; the card as it is now.
+        case saved(Card)
+        /// Not saved: the description was changed elsewhere, so the item isn't where it was. The card as it is now.
+        case changedElsewhere(Card)
+    }
+
+    /// Ticks or unticks the checklist item on `line` of the card's description and saves it straight away, as Deck's
+    /// web page does (#211). The item is ticked in the description as the server has it now, so other changes to it
+    /// are kept; if that no longer has the item on that line (`shown` is the description the user ticked it in),
+    /// nothing is sent and the banner says why. Other failures go to the banner too, and return nil.
+    func toggleTask(
+        atLine line: Int,
+        shownAs shown: String,
+        cardId: Int,
+        boardId: Int,
+        stackId: Int
+    ) async
+        -> ChecklistTick? {
+        guard let api = deckAPI else { return nil }
+        var ticked = false
+        let card: Card
+        do {
+            card = try await updateCardAsItIsNow(api, boardId: boardId, stackId: stackId, cardId: cardId) { card in
+                let description = card.description ?? ""
+                guard let toggled = Markdown.togglingTask(atLine: line, in: description, shownAs: shown) else {
+                    return false
+                }
+                card.description = toggled
+                ticked = true
+                return true
+            }
+        } catch {
+            report(error, while: .tickingChecklistItem)
+            return nil
+        }
         await loadStacks(boardId: boardId)
+        guard ticked else {
+            showBanner(
+                .failure,
+                title: ErrorContext.tickingChecklistItem.summary,
+                detail: String(localized: """
+                The description was changed elsewhere since it was shown. The card now shows the latest version, so \
+                tick the item again if you still need to.
+                """)
+            )
+            return .changedElsewhere(card)
+        }
+        return .saved(card)
+    }
+
+    /// Changes card `cardId` as the server has it now (#211): reads it, lets `change` edit that copy, and sends it
+    /// back if `change` returns true. Deck replaces every field on an update, so starting from the board's copy, which
+    /// can be as old as the last refresh, would undo changes made elsewhere since. Returns the card as sent back, or
+    /// as read if nothing was sent.
+    ///
+    /// The update goes to the list the card is in now: Deck moves a card to the list in the URL.
+    private func updateCardAsItIsNow(
+        _ api: DeckAPI,
+        boardId: Int,
+        stackId: Int,
+        cardId: Int,
+        _ change: (inout Card) -> Bool
+    ) async throws
+        -> Card {
+        var card = try await api.getCard(boardId: boardId, stackId: stackId, cardId: cardId)
+        if card.stackId == 0 {
+            card.stackId = stackId
+        }
+        let listId = card.stackId
+        guard change(&card) else { return card }
+        var saved = try await api.updateCard(boardId: boardId, stackId: listId, card: card)
+        if saved.stackId == 0 {
+            saved.stackId = listId
+        }
+        return saved
     }
 
     /// Creates a card at the end of the list and returns its id (`BoardWindow.createCard` then selects it); nil on
@@ -974,14 +1056,17 @@ extension AppState {
         }
     }
 
-    /// Archives the card and reloads the lists (errors go to the banner).
-    func archiveCard(_ card: Card, boardId: Int) async {
-        guard let api = deckAPI else { return }
+    /// Archives the card and reloads the lists; returns whether it was archived (errors go to the banner).
+    @discardableResult
+    func archiveCard(_ card: Card, boardId: Int) async -> Bool {
+        guard let api = deckAPI else { return false }
         do {
             try await api.archiveCard(boardId: boardId, stackId: card.stackId, cardId: card.id)
             await loadStacks(boardId: boardId)
+            return true
         } catch {
             report(error, while: .archivingCard) { [weak self] in await self?.archiveCard(card, boardId: boardId) }
+            return false
         }
     }
 
@@ -1041,12 +1126,17 @@ extension AppState {
         }
     }
 
-    /// Marks a card done or not done from the board (errors go to the banner).
+    /// Marks a card done or not done from the board (errors go to the banner). Only that changes: the card is read
+    /// from the server first, so a change made elsewhere since the board was loaded is kept (#211).
     func setCardDone(boardId: Int, card: Card, done: Bool) async {
         guard let api = deckAPI, card.isDone != done else { return }
+        let now = now()
         do {
-            let updated = card.withSchedule(startDate: card.startDate, dueDate: card.dueDate, isDone: done)
-            _ = try await api.updateCard(boardId: boardId, stackId: card.stackId, card: updated)
+            _ = try await updateCardAsItIsNow(api, boardId: boardId, stackId: card.stackId, cardId: card.id) { latest in
+                guard latest.isDone != done else { return false }
+                latest.done = done ? DeckDate.string(from: now) : nil
+                return true
+            }
             await loadStacks(boardId: boardId)
         } catch {
             report(error, while: .markingCardDone)
