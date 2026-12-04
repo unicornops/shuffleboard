@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/unicornops/shuffleboard/compare/v0.30.0...v0.30.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **cards:** ask before quitting discards an edited card ([#253](https://github.com/unicornops/shuffleboard/issues/253)) ([1c7e904](https://github.com/unicornops/shuffleboard/commit/1c7e904a3c5be3048ab56122c1e4891157d9262a)), closes [#249](https://github.com/unicornops/shuffleboard/issues/249)
+
 ## [0.30.0](https://github.com/unicornops/shuffleboard/compare/v0.29.2...v0.30.0) (2026-12-03)
 
 
