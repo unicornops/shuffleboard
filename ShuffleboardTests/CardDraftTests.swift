@@ -393,6 +393,216 @@ final class CardDraftTests: XCTestCase {
 
         XCTAssertNil(app.window.openedCard, "a card's sheet belongs to its board")
     }
+
+    // MARK: - Closing the window or quitting (#249)
+
+    /// A window on board 1 showing card 5's sheet; `edited` gives it an unsaved change.
+    private func windowWithCard(_ app: AppState, edited: Bool) throws -> (BoardWindow, CardEditor) {
+        let window = BoardWindow(app: app, boardId: 1)
+        let card = try boardCard(app)
+        window.openedCard = card
+        let editor = CardEditor(card: card, boardId: 1)
+        editor.window = window
+        window.cardEditor = editor
+        if edited {
+            editor.draft.fields.description = "Not saved yet"
+        }
+        return (window, editor)
+    }
+
+    private func ids(_ windows: [BoardWindow]) -> [ObjectIdentifier] {
+        windows.map(ObjectIdentifier.init)
+    }
+
+    /// Starts quitting with `windows`, recording the reply.
+    private func quit(_ app: AppState, _ windows: [BoardWindow], replies: Locked<[Bool]>) -> QuitReview.Decision {
+        QuitReview.start(in: app, windows: windows) { quitting in
+            replies.withLock { $0.append(quitting) }
+        }
+    }
+
+    func testOnlyWindowsWithUnsavedChangesBlockClosingOrQuitting() async throws {
+        let app = await makeApp()
+        let (clean, cleanEditor) = try windowWithCard(app, edited: false)
+        let empty = BoardWindow(app: app, boardId: 1)
+        XCTAssertTrue(QuitReview.windowsBlocking(in: [clean, empty]).isEmpty)
+
+        // The windows hold their sheets' editors weakly; the sheets hold them.
+        let (edited, editedEditor) = try windowWithCard(app, edited: true)
+        let (commenting, commentEditor) = try windowWithCard(app, edited: false)
+        commentEditor.commentDraft = "A comment not posted yet"
+        XCTAssertEqual(
+            ids(QuitReview.windowsBlocking(in: [clean, edited, empty, commenting])),
+            ids([edited, commenting]),
+            "the windows with changes, in the order given"
+        )
+        withExtendedLifetime([cleanEditor, editedEditor]) {}
+    }
+
+    func testQuittingWithNoUnsavedChangesGoesAheadAtOnce() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: false)
+        let replies = Locked<[Bool]>([])
+
+        XCTAssertEqual(quit(app, [window, BoardWindow(app: app)], replies: replies), .quitNow)
+        XCTAssertEqual(quit(app, [], replies: replies), .quitNow, "the sign-in screen, or no windows")
+        XCTAssertNil(editor.exitAwaitingAnswer)
+        XCTAssertNil(app.quitReview)
+        XCTAssertEqual(replies.withLock { $0 }, [], "AppKit is answered straight away instead")
+    }
+
+    func testQuittingAsksEachWindowWithUnsavedChangesInTurn() async throws {
+        let app = await makeApp()
+        let (first, firstEditor) = try windowWithCard(app, edited: true)
+        let (clean, cleanEditor) = try windowWithCard(app, edited: false)
+        let (second, secondEditor) = try windowWithCard(app, edited: true)
+        let firstHost = FakeWindowHost()
+        let secondHost = FakeWindowHost()
+        first.host = firstHost
+        second.host = secondHost
+        let replies = Locked<[Bool]>([])
+
+        XCTAssertEqual(quit(app, [first, clean, second], replies: replies), .wait)
+        XCTAssertEqual(firstEditor.exitAwaitingAnswer, .quit, "the window in front asks first")
+        XCTAssertEqual(firstHost.broughtForward, 1, "and comes forward")
+        XCTAssertEqual(secondHost.broughtForward, 0)
+        XCTAssertNil(secondEditor.exitAwaitingAnswer, "one dialog at a time")
+        XCTAssertTrue(app.quitReview?.asking === first)
+
+        app.quitReview?.answered(by: second, quitting: true)
+        XCTAssertTrue(app.quitReview?.asking === first, "an answer from a window that isn't asking is ignored")
+
+        // Discarded (or saved): the sheet closes, and the next window asks.
+        first.openedCard = nil
+        app.quitReview?.answered(by: first, quitting: true)
+        XCTAssertEqual(secondEditor.exitAwaitingAnswer, .quit)
+        XCTAssertEqual(secondHost.broughtForward, 1)
+        XCTAssertNil(cleanEditor.exitAwaitingAnswer, "nothing to ask about")
+
+        // ⌘Q again while asking: the window asking comes forward again, and the answer still goes to the first.
+        XCTAssertEqual(quit(app, [first, clean, second], replies: replies), .wait)
+        XCTAssertEqual(secondHost.broughtForward, 2)
+        XCTAssertEqual(replies.withLock { $0 }, [])
+
+        app.quitReview?.answered(by: second, quitting: true)
+        XCTAssertEqual(replies.withLock { $0 }, [true], "quits once every card is saved or discarded")
+        XCTAssertNil(app.quitReview)
+    }
+
+    func testCancelOnAnyWindowCancelsQuittingAndKeepsTheChanges() async throws {
+        let app = await makeApp()
+        let (first, firstEditor) = try windowWithCard(app, edited: true)
+        let (second, secondEditor) = try windowWithCard(app, edited: true)
+        let replies = Locked<[Bool]>([])
+        XCTAssertEqual(quit(app, [first, second], replies: replies), .wait)
+        XCTAssertEqual(firstEditor.exitAwaitingAnswer, .quit)
+        first.openedCard = nil
+        app.quitReview?.answered(by: first, quitting: true)
+
+        app.quitReview?.answered(by: second, quitting: false)
+
+        XCTAssertEqual(replies.withLock { $0 }, [false])
+        XCTAssertNil(app.quitReview)
+        XCTAssertTrue(second.openedCardHasUnsavedChanges, "the draft is still there")
+        XCTAssertEqual(secondEditor.draft.fields.description, "Not saved yet")
+
+        // Quitting again asks again, once the dialog has gone.
+        secondEditor.exitAwaitingAnswer = nil
+        XCTAssertEqual(quit(app, [first, second], replies: replies), .wait)
+        XCTAssertTrue(app.quitReview?.asking === second)
+    }
+
+    func testReadOnlyChangesBlockQuittingButCanOnlyBeDiscarded() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: true)
+        StubURLProtocol.handler = { _ in StubResponse(error: URLError(.cannotConnectToHost)) }
+        await app.refresh()
+        await waitUntil { app.isReadOnly }
+
+        XCTAssertEqual(ids(QuitReview.windowsBlocking(in: [window])), ids([window]), "kept offline too")
+        XCTAssertFalse(editor.offersSave(readOnly: app.isReadOnly), "Discard and Cancel only")
+        XCTAssertTrue(editor.offersSave(readOnly: false))
+        let replies = Locked<[Bool]>([])
+        XCTAssertEqual(quit(app, [window], replies: replies), .wait)
+        XCTAssertEqual(editor.exitAwaitingAnswer, .quit)
+    }
+
+    func testASheetThatIsBusyCancelsQuittingWithoutAsking() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: true)
+        let replies = Locked<[Bool]>([])
+
+        let host = FakeWindowHost()
+        window.host = host
+
+        editor.isShowingOtherPresentation = true
+        XCTAssertEqual(quit(app, [window], replies: replies), .cancel, "the New Label sheet, say, is showing")
+        XCTAssertNil(editor.exitAwaitingAnswer)
+        XCTAssertEqual(host.broughtForward, 1, "the window comes forward to finish what it's showing")
+
+        editor.isShowingOtherPresentation = false
+        editor.exitAwaitingAnswer = .close
+        XCTAssertEqual(quit(app, [window], replies: replies), .cancel, "already asking about Escape")
+        XCTAssertEqual(editor.exitAwaitingAnswer, .close)
+        XCTAssertNil(app.quitReview)
+    }
+
+    func testSavingForQuittingSavesThenQuits() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: true)
+        let replies = Locked<[Bool]>([])
+        XCTAssertEqual(quit(app, [window], replies: replies), .wait)
+
+        let saved = await editor.save(with: app, then: .quit)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(server.value("description") as? String, "Not saved yet")
+        XCTAssertEqual(replies.withLock { $0 }, [], "the sheet goes on to quit once it's saved")
+        window.openedCard = nil
+        app.quitReview?.answered(by: window, quitting: true)
+        XCTAssertEqual(replies.withLock { $0 }, [true])
+    }
+
+    func testAFailedSaveForQuittingCancelsIt() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: true)
+        let replies = Locked<[Bool]>([])
+        XCTAssertEqual(quit(app, [window], replies: replies), .wait)
+        StubURLProtocol.handler = { _ in .status(403) }
+
+        let saved = await editor.save(with: app, then: .quit)
+
+        XCTAssertFalse(saved)
+        XCTAssertEqual(replies.withLock { $0 }, [false], "the app stays open")
+        XCTAssertNil(app.quitReview)
+        XCTAssertNotNil(editor.saveError, "and says why beside Save")
+        XCTAssertTrue(window.openedCardHasUnsavedChanges)
+    }
+
+    func testAConflictWhenSavingForQuittingCancelsIt() async throws {
+        let app = await makeApp()
+        let (window, editor) = try windowWithCard(app, edited: true)
+        let replies = Locked<[Bool]>([])
+        XCTAssertEqual(quit(app, [window], replies: replies), .wait)
+        server.change { $0["description"] = "Theirs" }
+
+        let saved = await editor.save(with: app, then: .quit)
+
+        XCTAssertFalse(saved)
+        XCTAssertNotNil(editor.conflict, "the sheet asks which version to keep")
+        XCTAssertEqual(replies.withLock { $0 }, [false], "the app stays open")
+        XCTAssertEqual(editor.exitAfterSave, .close, "once settled, Save saves and doesn't quit")
+        XCTAssertTrue(puts.isEmpty)
+    }
+}
+
+/// Stands in for the window on screen.
+@MainActor
+private final class FakeWindowHost: BoardWindowHost {
+    private(set) var broughtForward = 0
+
+    func bringForward() {
+        broughtForward += 1
+    }
 }
 
 // MARK: - StubCardServer

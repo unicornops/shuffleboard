@@ -32,6 +32,8 @@ struct BoardWindowRoot: View {
         ContentView()
             .environmentObject(appState)
             .environmentObject(window)
+            // The window on screen, brought forward when its card asks about quitting (#249).
+            .background(BoardWindowHostView(window: window))
             .onAppear {
                 window.undo.manager = undoManager
                 commandState.activate(window)

@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 
 /// A card, to read and edit. Its own fields (title, description, dates, done) are edited in a draft and saved with
 /// Save; labels, assignees, attachments, comments and checklist ticks are saved straight away (#211). Nothing typed
-/// is lost without asking: closing the sheet, archiving the card or opening another card over it asks first while
-/// the draft has changes or a comment is being written.
+/// is lost without asking: closing the sheet, archiving the card, opening another card over it or quitting (#249)
+/// asks first while the draft has changes or a comment is being written. (macOS doesn't let a window with a sheet
+/// on it be closed.)
 struct CardDetailSheet: View {
     let card: Card
     let boardId: Int
@@ -78,9 +79,20 @@ struct CardDetailSheet: View {
         content
             // Only the Close or Cancel button closes it, so unsaved changes are asked about.
             .interactiveDismissDisabled(editor.hasUnsavedChanges)
+            // Quitting asks about unsaved changes first (#249, `ShuffleboardApplication`), and goes ahead at once
+            // without any.
+            .presentationLetsAppQuit()
             .onAppear {
                 window.cardEditor = editor
                 editor.window = window
+            }
+            // Gone while asking about quitting (#249): quitting waits for no one, so it's cancelled.
+            .onDisappear {
+                window.app.quitReview?.answered(by: window, quitting: false)
+            }
+            // Quitting can't ask while the sheet shows something else (#249).
+            .onChange(of: isShowingOtherPresentation, initial: true) { _, showing in
+                editor.isShowingOtherPresentation = showing
             }
             // A refresh of the board shows changes made elsewhere in the fields the user hasn't changed.
             .onChange(of: currentCard.map { CardEdits(card: $0) }) {
@@ -123,7 +135,7 @@ struct CardDetailSheet: View {
                 ),
                 presenting: editor.exitAwaitingAnswer
             ) { exit in
-                if !isReadOnly, editor.canSave {
+                if editor.offersSave(readOnly: isReadOnly) {
                     Button("Save") {
                         save(then: exit)
                     }
@@ -132,8 +144,15 @@ struct CardDetailSheet: View {
                     perform(exit)
                 }
                 Button("Cancel", role: .cancel) {
-                    if exit == .openOther {
+                    switch exit {
+                    case .openOther:
                         window.cancelWaitingOpen()
+
+                    case .quit:
+                        window.app.quitReview?.answered(by: window, quitting: false)
+
+                    case .close, .archive:
+                        break
                     }
                 }
             } message: { _ in
@@ -143,6 +162,8 @@ struct CardDetailSheet: View {
                     Text("This card has changes that haven't been saved.")
                 }
             }
+            // Asked before quitting, so once it's answered nothing more is in the way.
+            .dialogLetsAppQuit()
     }
 
     private var content: some View {
@@ -221,6 +242,11 @@ struct CardDetailSheet: View {
                 Text(Self.removalMessage(attachment))
             }
         }
+    }
+
+    /// Whether the sheet is showing a confirmation, sheet or file picker of its own.
+    private var isShowingOtherPresentation: Bool {
+        showDeleteConfirmation || showCreateLabel || showFileImporter || pendingAttachmentDelete != nil
     }
 
     /// Offline or in maintenance mode (#156, #211): true of both, and whether or not there are changes yet.
@@ -367,6 +393,11 @@ extension CardDetailSheet {
             Task { @MainActor in
                 await window.continueWaitingOpen()
             }
+
+        case .quit:
+            // The next window asks, or the app quits.
+            close()
+            window.app.quitReview?.answered(by: window, quitting: true)
         }
     }
 
@@ -878,5 +909,31 @@ private struct LabelChip: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .labelChip(hex: label.color)
+    }
+}
+
+// MARK: - Quitting (#249)
+
+/// Since macOS 15.4 SwiftUI refuses to quit, without a word, while a sheet or dialog with choices of its own is open,
+/// unless it says otherwise. The card's sheet and its "Discard changes?" dialog leave quitting to
+/// `ShuffleboardApplication`, which asks first only when there are unsaved changes. What the sheet shows over itself
+/// (the conflict, a confirmation, the New Label sheet) still stops it, as before.
+private extension View {
+    @ViewBuilder
+    func presentationLetsAppQuit() -> some View {
+        if #available(macOS 15.4, *) {
+            presentationPreventsAppTermination(false)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func dialogLetsAppQuit() -> some View {
+        if #available(macOS 15.4, *) {
+            dialogPreventsAppTermination(false)
+        } else {
+            self
+        }
     }
 }

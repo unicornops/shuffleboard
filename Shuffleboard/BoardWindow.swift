@@ -53,6 +53,8 @@ final class BoardWindow: ObservableObject {
     @Published var cardSearchFocusRequest = 0
     /// A list is being dragged in this window, so the gaps between lists take drops.
     @Published var isDraggingStack = false
+    /// The window on screen, brought forward when its card asks about quitting (#249). Set by the view.
+    weak var host: BoardWindowHost?
 
     /// A window on `boardId`, or on the board the app opens by default (see `AppState.boardToOpen`).
     init(app: AppState, boardId: Int? = nil) {

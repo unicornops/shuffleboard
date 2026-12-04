@@ -55,6 +55,8 @@ final class AppState: ObservableObject {
     let reminders: CardReminderSync?
     /// The windows on this app's boards; see `register(_:)`.
     private var windowRefs: [WeakBoardWindow] = []
+    /// Quitting, while it waits for cards with unsaved changes to be saved or discarded (#249).
+    var quitReview: QuitReview?
     /// Where the copy of each account's boards is kept (#156); nil in tests that don't use one.
     let boardCache: BoardCacheStore?
     /// The copy of the active account's boards, as last saved or about to be; see AppState+Offline.
