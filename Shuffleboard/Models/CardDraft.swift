@@ -214,6 +214,8 @@ enum CardSheetExit: Equatable {
     /// Another card, or another board, is being opened in the window (from a notification, a shortcut or a link);
     /// see `BoardWindow.cardWaitingToOpen`.
     case openOther
+    /// The app is quitting (#249); see `QuitReview`.
+    case quit
 }
 
 // MARK: - CardEditor
@@ -248,6 +250,9 @@ final class CardEditor: ObservableObject {
     private var lastModified: Int?
     /// The window the sheet is in, whose undo list a save goes on (#213). Set by the sheet.
     weak var window: BoardWindow?
+    /// The sheet is showing something of its own (a confirmation, the New Label sheet, the file picker), so it can't
+    /// ask about quitting just now (#249). Set by the sheet.
+    var isShowingOtherPresentation = false
     /// The checklist items being saved, one after another.
     private var ticks: Task<Void, Never>?
 
@@ -277,6 +282,18 @@ final class CardEditor: ObservableObject {
     /// Whether Save can be pressed (the server must be reachable as well).
     var canSave: Bool {
         !isSaving && !draft.fields.title.isEmpty && draft.fields.datesAreInOrder
+    }
+
+    /// Whether "Discard changes?" offers Save as well as Discard and Cancel: not while the server can't be reached
+    /// (`readOnly`), nor while the card couldn't be saved as it is.
+    func offersSave(readOnly: Bool) -> Bool {
+        !readOnly && canSave
+    }
+
+    /// Whether the sheet can ask "Discard changes?" now, for quitting (#249): not while it's saving, asking already,
+    /// or showing something else, which the user finishes first.
+    var canAskBeforeLeaving: Bool {
+        !isSaving && conflict == nil && exitAwaitingAnswer == nil && !isShowingOtherPresentation
     }
 
     // MARK: Dates
@@ -352,7 +369,21 @@ final class CardEditor: ObservableObject {
     /// Saves the changed fields, then posts the comment being written, so Save never leaves anything behind. Returns
     /// whether it all went through, after which the sheet does `exit`. On a conflict it returns false and sets
     /// `conflict`; once that's settled (`settleConflict`), the sheet saves again and goes on with `exitAfterSave`.
+    ///
+    /// Saving for quitting (`.quit`) that doesn't go through cancels quitting (#249): the app stays open, showing why
+    /// or asking which version to keep, and once that's settled Save only saves.
     func save(with appState: AppState, then exit: CardSheetExit = .close) async -> Bool {
+        let saved = await saveAll(with: appState, then: exit)
+        if !saved, exit == .quit {
+            exitAfterSave = .close
+            if let window {
+                window.app.quitReview?.answered(by: window, quitting: false)
+            }
+        }
+        return saved
+    }
+
+    private func saveAll(with appState: AppState, then exit: CardSheetExit) async -> Bool {
         exitAfterSave = exit
         isSaving = true
         saveError = nil

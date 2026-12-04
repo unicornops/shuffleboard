@@ -13,6 +13,9 @@
 		A10000000000000000000003 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AppState.swift */; };
 		A10000000000000000000046 /* BoardWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* BoardWindow.swift */; };
 		A10000000000000000000093 /* BoardUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000093 /* BoardUndo.swift */; };
+		A10000000000000000000094 /* UnsavedCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000094 /* UnsavedCards.swift */; };
+		A10000000000000000000095 /* ShuffleboardApplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000095 /* ShuffleboardApplication.swift */; };
+		A10000000000000000000096 /* BoardWindowHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000096 /* BoardWindowHostView.swift */; };
 		A10000000000000000000050 /* AppState+Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* AppState+Refresh.swift */; };
 		A10000000000000000000073 /* AppState+Errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000073 /* AppState+Errors.swift */; };
 		A10000000000000000000004 /* Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* Board.swift */; };
@@ -143,6 +146,9 @@
 		A20000000000000000000003 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		A20000000000000000000046 /* BoardWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardWindow.swift; sourceTree = "<group>"; };
 		A20000000000000000000093 /* BoardUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardUndo.swift; sourceTree = "<group>"; };
+		A20000000000000000000094 /* UnsavedCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsavedCards.swift; sourceTree = "<group>"; };
+		A20000000000000000000095 /* ShuffleboardApplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShuffleboardApplication.swift; sourceTree = "<group>"; };
+		A20000000000000000000096 /* BoardWindowHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardWindowHostView.swift; sourceTree = "<group>"; };
 		A20000000000000000000050 /* AppState+Refresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+Refresh.swift"; sourceTree = "<group>"; };
 		A20000000000000000000073 /* AppState+Errors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+Errors.swift"; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Board.swift; sourceTree = "<group>"; };
@@ -291,11 +297,13 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000001 /* ShuffleboardApp.swift */,
+				A20000000000000000000095 /* ShuffleboardApplication.swift */,
 				A20000000000000000000047 /* BoardCommands.swift */,
 				A20000000000000000000002 /* ContentView.swift */,
 				A20000000000000000000003 /* AppState.swift */,
 				A20000000000000000000046 /* BoardWindow.swift */,
 				A20000000000000000000093 /* BoardUndo.swift */,
+				A20000000000000000000094 /* UnsavedCards.swift */,
 				A20000000000000000000050 /* AppState+Refresh.swift */,
 				A20000000000000000000073 /* AppState+Errors.swift */,
 				A40000000000000000000004 /* Models */,
@@ -405,6 +413,7 @@
 				A2000000000000000000006F /* LabelColorStyle.swift */,
 				A20000000000000000000041 /* DroppedText.swift */,
 				A20000000000000000000042 /* UITestLaunch.swift */,
+				A20000000000000000000096 /* BoardWindowHostView.swift */,
 				C40000000000000000000002 /* SoftwareUpdater.swift */,
 			);
 			path = Helpers;
@@ -629,6 +638,9 @@
 				A10000000000000000000003 /* AppState.swift in Sources */,
 				A10000000000000000000046 /* BoardWindow.swift in Sources */,
 				A10000000000000000000093 /* BoardUndo.swift in Sources */,
+				A10000000000000000000094 /* UnsavedCards.swift in Sources */,
+				A10000000000000000000095 /* ShuffleboardApplication.swift in Sources */,
+				A10000000000000000000096 /* BoardWindowHostView.swift in Sources */,
 				A10000000000000000000050 /* AppState+Refresh.swift in Sources */,
 				A10000000000000000000073 /* AppState+Errors.swift in Sources */,
 				A10000000000000000000004 /* Board.swift in Sources */,

@@ -504,6 +504,121 @@ final class MainFlowUITests: XCTestCase {
         XCTAssertEqual(saved["description"] as? String ?? "", "", "Discarded changes were saved")
     }
 
+    // MARK: - Closing the window or quitting (#249)
+
+    /// Opens the card titled `title` and types a draft into its description, then puts the cursor in the title, as
+    /// the Escape test does.
+    private func editDescription(of title: String, typing draft: String) -> XCUIElement {
+        app.card(title).waitToAppear().click()
+        let description = app.find(.textView, "card description").waitToAppear("No description field")
+        description.click()
+        description.typeText(draft)
+        app.find(.textField, "card title").click()
+        return description
+    }
+
+    /// ⌘W, File > Close and the close button can't close a window while a card's sheet is on it: macOS turns them
+    /// off, as for any sheet, so the window and the draft stay. With no card open, ⌘W closes the window at once.
+    func testClosingTheWindowWhileACardIsOpenKeepsTheDraft() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        _ = try await alice.createCard(board: board.id, stack: stack, "Window notes")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        let description = editDescription(of: "Window notes", typing: "A draft in a window")
+        XCTAssertFalse(
+            app.windows.firstMatch.buttons[XCUIIdentifierCloseWindow].isEnabled,
+            "The close button is on while the card is open"
+        )
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey("w", modifierFlags: [.command, .option])
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(app.windows.count, 1, "The window closed with an edited card open")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "The card closed")
+        XCTAssertEqual(description.value as? String, "A draft in a window", "The draft was lost")
+
+        app.typeKey(.escape, modifierFlags: [])
+        confirmationButton("Discard", "Escape closed an edited card without asking").click()
+        XCTAssertTrue(app.find(.textField, "card title").waitForNonExistence(timeout: 10), "The card didn't close")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.windows.firstMatch.waitForNonExistence(timeout: 10), "⌘W didn't close the window")
+    }
+
+    /// ⌘Q asks before an edited card's changes are lost: Cancel keeps the app running and the draft; Discard quits
+    /// without saving.
+    func testQuittingAsksBeforeDiscardingAnEditedCard() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        let card = try await alice.createCard(board: board.id, stack: stack, "Quit notes")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        let description = editDescription(of: "Quit notes", typing: "Typed before quitting")
+        app.typeKey("q", modifierFlags: .command)
+        let cancel = discardDialogButton("Cancel", "⌘Q didn't ask about the edited card")
+        let discard = confirmationButton("Discard", "No Discard in the dialog")
+        cancel.click()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 10), "Cancel didn't close the dialog")
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(app.state, .runningForeground, "Cancel didn't keep the app running")
+        XCTAssertEqual(description.value as? String, "Typed before quitting", "Cancel lost the draft")
+
+        app.typeKey("q", modifierFlags: .command)
+        confirmationButton("Discard", "⌘Q didn't ask again").click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Discard didn't quit")
+        let saved = try await alice.card(board: board.id, stack: stack, card: card)
+        XCTAssertEqual(saved["description"] as? String ?? "", "", "Discarded changes were saved")
+    }
+
+    /// With nothing unsaved, ⌘Q quits at once, a card open or not.
+    func testQuittingWithACardOpenButUnchangedDoesntAsk() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        _ = try await alice.createCard(board: board.id, stack: stack, "Just reading")
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        app.card("Just reading").waitToAppear().click()
+        app.find(.textField, "card title").waitToAppear("Card sheet did not open")
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "⌘Q didn't quit with an unchanged card open")
+    }
+
+    /// Save in the dialog that ⌘Q brings up saves the card, then quits; when the card was changed on the server too,
+    /// the app stays open and asks which version to keep.
+    func testSavingWhenQuittingSavesFirst() async throws {
+        let board = try await makeBoard()
+        let stack = try await alice.createStack(board: board.id, "To do", order: 0)
+        let card = try await alice.createCard(board: board.id, stack: stack, "Saved on quit")
+        let other = try await alice.createCard(board: board.id, stack: stack, "Changed elsewhere", order: 1)
+        try await app.launch(on: server, as: [UITestServer.alice])
+        app.openBoard(board.title)
+
+        // A conflict: the app stays open, showing it.
+        _ = editDescription(of: "Changed elsewhere", typing: "Mine")
+        try await alice.setDescription("Theirs", board: board.id, stack: stack, card: other)
+        app.typeKey("q", modifierFlags: .command)
+        discardDialogButton("Save", "⌘Q didn't ask about the edited card").click()
+        app.staticTexts.matching(textPredicate("Changed by Someone Else", in: ["value", "label"])).firstMatch
+            .waitToAppear("The conflict isn't shown after Save on quitting")
+        XCTAssertEqual(app.state, .runningForeground, "The app quit with the conflict unsettled")
+        app.find(.button, "Take Theirs").click()
+        XCTAssertTrue(
+            app.find(.textField, "card title").waitForNonExistence(timeout: 15),
+            "Settling the conflict didn't save and close the card"
+        )
+        XCTAssertEqual(app.state, .runningForeground, "Settling the conflict quit the app after quitting was cancelled")
+
+        // No conflict: saved, then quit.
+        _ = editDescription(of: "Saved on quit", typing: "Kept by Save")
+        app.typeKey("q", modifierFlags: .command)
+        discardDialogButton("Save", "⌘Q didn't ask about the edited card").click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Save didn't go on to quit")
+        let saved = try await alice.card(board: board.id, stack: stack, card: card)
+        XCTAssertEqual(saved["description"] as? String, "Kept by Save")
+    }
+
     /// Command-Return in the comment field posts the comment and leaves the card open; elsewhere it saves the card.
     func testCommandReturnInTheCommentFieldPostsTheComment() async throws {
         let board = try await makeBoard()
@@ -914,6 +1029,15 @@ final class MainFlowUITests: XCTestCase {
                 try await !client.isValid()
             }
         }
+    }
+
+    /// A button of the "Discard changes?" dialog, not the card's own Save or Cancel: the one in line with Discard.
+    private func discardDialogButton(_ title: String, _ message: String) -> XCUIElement {
+        let discard = confirmationButton("Discard", message)
+        let buttons = app.windows.descendants(matching: .button).matching(textPredicate(title, in: ["label"]))
+        let inLine = buttons.allElementsBoundByIndex.first { abs($0.frame.midX - discard.frame.midX) < 2 }
+        XCTAssertNotNil(inLine, "No \(title) in the dialog")
+        return inLine ?? discard
     }
 
     /// A button of the open confirmation dialog, not a same-titled menu-bar or Touch Bar item.

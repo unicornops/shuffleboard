@@ -1,6 +1,16 @@
 import SwiftUI
 
+/// Starts the app with `ShuffleboardApplication` as its `NSApplication` (#249). SwiftUI makes a plain one if there
+/// isn't one yet, and doesn't read `NSPrincipalClass`; `shared` makes one of the class it's called on.
 @main
+@MainActor
+enum ShuffleboardMain {
+    static func main() {
+        _ = ShuffleboardApplication.shared
+        ShuffleboardApp.main()
+    }
+}
+
 struct ShuffleboardApp: App {
     // Not @StateObject: the app's body would then be rebuilt, menu bar and all, on every change to the app's state,
     // which made the toolbar flicker while dragging cards. The app is created once, so these live as long as it.
@@ -14,6 +24,8 @@ struct ShuffleboardApp: App {
         let commandState = BoardCommandState(appState: appState)
         self.appState = appState
         self.commandState = commandState
+        // Quitting asks about cards with unsaved changes (#249).
+        ShuffleboardApplication.appState = appState
         // Before the app finishes launching, so a click on a notification that launches it isn't missed.
         CardReminderClicks.shared.start()
         // Shortcuts actions (#161) use the same accounts, and tell the app about their changes.
