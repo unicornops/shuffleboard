@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Banner
 
-/// A message shown over the bottom of a window or sheet (#214): an action that failed and has nowhere of its own to
+/// A message shown along the bottom of a window or sheet (#214): an action that failed and has nowhere of its own to
 /// say so, or a passing note.
 struct Banner: Identifiable, Equatable {
     enum Kind: Equatable, Sendable {
@@ -94,5 +94,27 @@ struct BannerQueue: Equatable {
 
     mutating func dismissAll() {
         banners.removeAll()
+    }
+}
+
+// MARK: - BannerArea
+
+/// How much room the banners take at the bottom of a window or sheet (#250). They take room rather than lying over
+/// what's there, so the last rows and buttons can still be scrolled to and clicked; past this height the banners
+/// scroll, newest at the bottom, so several failures can't fill a sheet.
+enum BannerArea {
+    /// The share of the window's or sheet's height the banners may take.
+    static let heightShare: CGFloat = 0.4
+    /// The least they may take, so a short window still shows a banner, as long as it fits.
+    static let minimumHeight: CGFloat = 96
+    /// Used when the height isn't known.
+    static let defaultHeight: CGFloat = 240
+
+    /// The most the banners may take in a window or sheet `available` points high.
+    static func maximumHeight(within available: CGFloat?) -> CGFloat {
+        guard let available, available.isFinite, available > 0 else {
+            return defaultHeight
+        }
+        return min(available, max(available * heightShare, minimumHeight))
     }
 }

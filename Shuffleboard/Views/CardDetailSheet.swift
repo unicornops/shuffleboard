@@ -184,8 +184,9 @@ struct CardDetailSheet: View {
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
         }
-        .frame(width: 440, height: 660)
+        // The banners take room inside the sheet, which stays the same size (#250).
         .actionErrorBanner(appState)
+        .frame(width: 440, height: 660)
         .navigationTitle(isReadOnly ? "Card" : "Edit Card")
         .sheet(isPresented: $showCreateLabel) {
             createLabelSheet

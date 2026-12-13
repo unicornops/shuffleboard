@@ -41,8 +41,9 @@ struct BoardSharingSheet: View {
                 content(board)
             }
         }
-        .frame(width: 520, height: 560)
+        // The banners take room inside the sheet, which stays the same size (#250).
         .actionErrorBanner(appState)
+        .frame(width: 520, height: 560)
         .confirmationDialog(
             "Stop sharing?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: {
