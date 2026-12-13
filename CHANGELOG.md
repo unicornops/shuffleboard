@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.2](https://github.com/unicornops/shuffleboard/compare/v0.30.1...v0.30.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **errors:** banners take room of their own instead of covering Archive Card and Delete Card ([#256](https://github.com/unicornops/shuffleboard/issues/256)) ([73551b7](https://github.com/unicornops/shuffleboard/commit/73551b7210befe269784b23fee712f242aaead03))
+
 ## [0.30.1](https://github.com/unicornops/shuffleboard/compare/v0.30.0...v0.30.1) (2026-12-04)
 
 
