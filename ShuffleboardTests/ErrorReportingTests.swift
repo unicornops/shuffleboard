@@ -276,6 +276,25 @@ final class ErrorReportingTests: XCTestCase {
         XCTAssertEqual(queue.add(.failure, title: "What.").text, "What.")
     }
 
+    // MARK: - The room banners take (#250)
+
+    func testBannersTakeAtMostTwoFifthsOfASheet() {
+        // The card sheet, and the Labels sheet, the shortest.
+        XCTAssertEqual(BannerArea.maximumHeight(within: 660), 264, accuracy: 0.001)
+        XCTAssertEqual(BannerArea.maximumHeight(within: 440), 176, accuracy: 0.001)
+    }
+
+    func testAShortWindowStillHasRoomForABannerButNoMoreThanItsHeight() {
+        XCTAssertEqual(BannerArea.maximumHeight(within: 150), BannerArea.minimumHeight)
+        XCTAssertEqual(BannerArea.maximumHeight(within: 60), 60)
+    }
+
+    func testAnUnknownHeightGetsTheDefault() {
+        XCTAssertEqual(BannerArea.maximumHeight(within: nil), BannerArea.defaultHeight)
+        XCTAssertEqual(BannerArea.maximumHeight(within: .infinity), BannerArea.defaultHeight)
+        XCTAssertEqual(BannerArea.maximumHeight(within: 0), BannerArea.defaultHeight)
+    }
+
     // MARK: - Where AppState sends failures
 
     func testAFailedActionShowsABannerNamingItAndReadsItOut() async throws {

@@ -65,12 +65,27 @@ struct ErrorBanner: View {
 
 /// The newest few of `AppState.banners`, newest at the bottom, and a count of the older ones waiting behind them.
 /// New banners are read out to VoiceOver by `AppState.showBanner`, once, however many windows and sheets show them.
+///
+/// At most `BannerArea.maximumHeight(within:)` high (#250): taller than that, the banners scroll, starting at the
+/// newest.
 private struct BannerStack: View {
     @ObservedObject var appState: AppState
 
     var body: some View {
+        BannerHeightLimit {
+            ViewThatFits(in: .vertical) {
+                banners
+                ScrollView {
+                    banners
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+    }
+
+    private var banners: some View {
         let queue = appState.banners
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             if queue.hiddenCount > 0 {
                 HStack {
                     Text("\(queue.hiddenCount) more messages")
@@ -97,15 +112,38 @@ private struct BannerStack: View {
         }
         .frame(maxWidth: 520)
         .padding()
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - BannerHeightLimit
+
+/// Offers its one view no more height than `BannerArea.maximumHeight(within:)` of the height it's offered, and takes
+/// only the height the view needs. (A `frame(maxHeight:)` would take the whole limit even for one short banner.)
+private struct BannerHeightLimit: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let view = subviews.first else {
+            return .zero
+        }
+        let limit = BannerArea.maximumHeight(within: proposal.height)
+        let size = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: limit))
+        return CGSize(width: size.width, height: min(size.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
 // MARK: - View modifier
 
 extension View {
-    /// Overlays `AppState.banners` along the bottom edge of the view.
+    /// Shows `AppState.banners` along the bottom edge of the view, in room of their own (#250): the view gives up
+    /// the height they take, so a `Form`, `List` or `ScrollView` in it scrolls its last rows clear of them rather
+    /// than having them covered. Apply it inside any fixed `frame`, so the view rather than the window or sheet
+    /// gives up the room.
     func actionErrorBanner(_ appState: AppState) -> some View {
-        overlay(alignment: .bottom) {
+        safeAreaInset(edge: .bottom, spacing: 0) {
             if !appState.banners.isEmpty {
                 BannerStack(appState: appState)
             }

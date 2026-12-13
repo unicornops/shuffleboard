@@ -833,18 +833,31 @@ final class MainFlowUITests: XCTestCase {
         app.element("card save error").waitToAppear("No error beside Save for the card that couldn't be saved")
         XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't saved")
 
-        // Archiving fails too: the sheet stays open and says why (#211). The banners so far are dismissed first: they
-        // lie over the bottom of the sheet, where Archive Card is.
-        let dismissButtons = app.sheets.firstMatch.buttons.matching(textPredicate("Dismiss", in: ["label"]))
-        for _ in 0 ..< 10 where dismissButtons.firstMatch.exists {
-            dismissButtons.firstMatch.click()
-        }
-        app.sheets.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -3000)
+        // Deleting and archiving fail too: the sheet stays open and says why (#211). The banners take room of their
+        // own below the card's form, so its last rows, Archive Card and Delete Card, can be scrolled to and clicked
+        // without dismissing any of them (#250), however many there are.
+        scrollToTheEndOfTheCard()
+        app.find(.button, "Delete Card\u{2026}").waitToAppear("No Delete Card button").click()
+        confirmationButton("Delete", "No confirmation before deleting the card").click()
+        banner(saying: "Couldn't delete the card.").waitToAppear("No banner for the card that couldn't be deleted")
+        XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't deleted")
+
+        scrollToTheEndOfTheCard()
         app.find(.button, "Archive Card").waitToAppear("No Archive Card button").click()
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "Couldn't archive the card."))
-            .firstMatch.waitToAppear("No banner for the card that couldn't be archived")
+        banner(saying: "Couldn't archive the card.").waitToAppear("No banner for the card that couldn't be archived")
         XCTAssertTrue(app.find(.textField, "card title").exists, "The sheet closed although the card wasn't archived")
+        XCTAssertTrue(app.element("error banner").exists, "The banners were dismissed")
+    }
+
+    /// Scrolls the open card's form, not the banners below it, to its end.
+    private func scrollToTheEndOfTheCard() {
+        app.sheets.firstMatch.scrollViews.containing(.textField, identifier: "card title").firstMatch
+            .scroll(byDeltaX: 0, deltaY: -3000)
+    }
+
+    /// A banner whose text includes `english`.
+    private func banner(saying english: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", english)).firstMatch
     }
 
     // MARK: - Labels

@@ -67,8 +67,9 @@ struct BoardLabelsSheet: View {
             }
             .padding()
         }
-        .frame(width: 420, height: 440)
+        // The banners take room inside the sheet, which stays the same size (#250).
         .actionErrorBanner(appState)
+        .frame(width: 420, height: 440)
         .sheet(item: $editing) { edited in
             LabelEditorSheet(
                 heading: edited.label == nil ? "New Label" : "Edit Label",

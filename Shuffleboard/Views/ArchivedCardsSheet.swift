@@ -26,8 +26,9 @@ struct ArchivedCardsSheet: View {
             Divider()
             content
         }
-        .frame(width: 440, height: 480)
+        // The banners take room inside the sheet, which stays the same size (#250).
         .actionErrorBanner(appState)
+        .frame(width: 440, height: 480)
         .task {
             await model.load(boardId: board.id, from: appState)
         }
