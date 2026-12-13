@@ -306,6 +306,9 @@ final class MainFlowUITests: XCTestCase {
         try await eventually("Dragged card is not in Done on the server") {
             try await alice.list(holding: "Undo me", board: board.id) == "Done"
         }
+        // The move goes on the undo list once the board has reloaded, a moment after the server has it: on the
+        // single-threaded minimal server ⌘Z could arrive before that.
+        XCTAssertTrue(waitForEditMenuItem(naming: "Move Card"), "The Edit menu doesn't offer to undo the drag")
 
         app.typeKey("z", modifierFlags: .command)
         try await eventually("⌘Z did not put the card back in To do on the server") {
@@ -332,6 +335,21 @@ final class MainFlowUITests: XCTestCase {
     private func editMenuItem(naming actionName: String) -> XCUIElement {
         app.menuBars.menuBarItems.withText("Edit").firstMatch.click()
         return app.menuBars.menuItems.matching(NSPredicate(format: "title CONTAINS %@", actionName)).firstMatch
+    }
+
+    /// Whether the Edit menu offers an enabled item with `actionName` in its title within `timeout` seconds,
+    /// opening the menu afresh each time it looks and closing it again.
+    private func waitForEditMenuItem(naming actionName: String, timeout: TimeInterval = 15) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let item = editMenuItem(naming: actionName)
+            let offered = item.waitForExistence(timeout: 1) && item.isEnabled
+            app.typeKey(.escape, modifierFlags: [])
+            if offered {
+                return true
+            }
+        } while Date() < deadline
+        return false
     }
 
     /// Creating, moving, opening, finishing and archiving a card with only the keyboard (#159).
