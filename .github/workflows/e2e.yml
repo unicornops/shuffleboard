@@ -123,7 +123,7 @@ jobs:
       # built. Saved by the first job, below, once it has every extension.
       - name: Set up the PHP extension cache
         id: php-extension-cache
-        uses: shivammathur/cache-extensions@0769e8b0c165c62888174c0fe66557ca1616ae45 # 1.15.12
+        uses: shivammathur/cache-extensions@30ef46a0d5ab15b755ddba67f8240920d7f0e4ca # 1.15.14
         env:
           share-cache-across-jobs: true
         with:
