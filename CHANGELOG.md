@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.30.3](https://github.com/unicornops/shuffleboard/compare/v0.30.2...v0.30.3) (2026-12-30)
+
+
+### Chores
+
+* **deps:** bump github.com/sparkle-project/sparkle from 2.10.1 to 2.11.1 ([#266](https://github.com/unicornops/shuffleboard/issues/266)) ([5dc4978](https://github.com/unicornops/shuffleboard/commit/5dc4978695589148c2fcd4a8f8243f0473616ebd))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.4 ([#265](https://github.com/unicornops/shuffleboard/issues/265)) ([92e5ee2](https://github.com/unicornops/shuffleboard/commit/92e5ee22c7ae43799c463cad6922f7f342c0a57e))
+* **deps:** bump shivammathur/cache-extensions from 1.15.12 to 1.15.14 ([#263](https://github.com/unicornops/shuffleboard/issues/263)) ([8d9773b](https://github.com/unicornops/shuffleboard/commit/8d9773b449e72e6374c1daf9e17d7da05b94c81e))
+* **deps:** bump shivammathur/setup-php from 2.40.0 to 2.41.0 ([#261](https://github.com/unicornops/shuffleboard/issues/261)) ([78bc592](https://github.com/unicornops/shuffleboard/commit/78bc592f7e2b5158ffa6759b722018bd679a4d45))
+
 ## [0.30.2](https://github.com/unicornops/shuffleboard/compare/v0.30.1...v0.30.2) (2026-12-13)
 
 
